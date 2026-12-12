@@ -13,8 +13,11 @@
       background: #f3f5f0;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       color: #073b4c;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
     }
-    canvas { display: block; width: 100%; height: 100%; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 
     #overlay {
       position: fixed;
@@ -148,35 +151,79 @@
       cursor: pointer;
       box-shadow: 3px 3px 0 #073b4c;
     }
+    #touch-controls {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      z-index: 16;
+      width: min(360px, 82vw);
+      touch-action: none;
+    }
+    #touch-controls.visible { display: flex; }
+    #carve-pad {
+      position: relative;
+      width: 100%;
+      height: 58px;
+      background: rgba(250, 250, 246, 0.86);
+      border: 3px solid #073b4c;
+      border-radius: 999px;
+      box-shadow: 4px 4px 0 rgba(7, 59, 76, 0.75);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #073b4c;
+      touch-action: none;
+    }
+    #carve-knob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 44px;
+      height: 44px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: #b52822;
+      border: 3px solid #fafaf6;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+      pointer-events: none;
+    }
   </style>
 </head>
 <body>
   <div id="overlay">
     <div class="card">
-      <div class="badge">Fine-Stipple Gouache · Procedural Cliffs &amp; Surge · WebXR</div>
+      <div class="badge">Watery Gouache · Procedural Cliffs &amp; Surge · WebXR</div>
       <h1>SURFING NZ VR</h1>
       <p class="subtitle">
-        Auto drop-in on emerald-teal waves peeling off the stratified Aotearoa lighthouse headland.
-        Spread your arms and tilt your hands against the horizon to carve.
+        Auto drop-in on emerald-teal waves peeling off the Aotearoa lighthouse headland.
+        Spread your arms in VR — or slide to carve on a tablet or desktop.
       </p>
 
       <div id="vr-status" class="vr-status">Checking WebXR headset support…</div>
 
       <div class="actions">
-        <button id="btn-enter-vr" class="primary" disabled>ENTER VR (Meta Quest 2)</button>
-        <button id="btn-desktop" class="secondary">Play 2D Desktop Preview</button>
+        <button id="btn-enter-vr" class="primary" disabled>ENTER VR (Quest / PICO / PCVR)</button>
+        <button id="btn-desktop" class="secondary">Play on Tablet / Desktop (2D)</button>
       </div>
 
       <div class="controls">
-        <strong>Quest 2 Surf Controls (No Paddle, No Head Lean):</strong>
+        <strong>VR Controls (Any Dual-Controller Headset):</strong>
         <ul>
           <li><strong>Auto Drop-In:</strong> Wait out the back — your board drops in automatically as the set wave lifts your tail.</li>
-          <li><strong>Carve on the Wave:</strong> Spread your arms wide like a surfer. <strong>Lower your right hand / raise your left</strong> to carve right; <strong>lower your left / raise your right</strong> to carve left.</li>
-          <li><strong>Wipeout:</strong> Automatically puts you back out the back waiting for the next ride.</li>
-          <li><strong>A / X:</strong> Return out the back · <strong>Left Stick Click:</strong> Settings</li>
+          <li><strong>Carve on the Wave:</strong> Spread your arms wide and tilt your hands left/right against the horizon.</li>
+          <li><strong>A / X:</strong> Out the back · <strong>Left Stick Click:</strong> Settings</li>
         </ul>
         <div style="margin-top:8px;">
-          <strong>Desktop Preview:</strong> <code>A / D</code> tilt arms to carve · <code>Right-Drag</code> look · <code>R</code> out the back · <code>M</code> settings
+          <strong>Tablet:</strong> Drag bottom bar to carve · Drag screen to look<br/>
+          <strong>Desktop:</strong> <code>A / D</code> carve · <code>Right-Drag</code> look · <code>R</code> out the back · <code>M</code> settings
         </div>
       </div>
     </div>
@@ -186,6 +233,14 @@
     <button id="btn-reenter-vr" class="mini-btn" style="display:none;">Enter VR</button>
     <button id="btn-lineup" class="mini-btn">Out the Back (R)</button>
     <button id="btn-menu" class="mini-btn">Settings (M)</button>
+  </div>
+
+  <div id="touch-controls">
+    <div id="carve-pad">
+      <span>◀ CARVE LEFT</span>
+      <span>CARVE RIGHT ▶</span>
+      <div id="carve-knob"></div>
+    </div>
   </div>
 
   <script type="module" src="/src/main.js"></script>

@@ -142,31 +142,31 @@ void main() {
 
   // --- Procedural Surface Detail Modes ---
   if (u_detail_mode == 1) {
-    // 1. CLIFF STRATA + SLOPE GRASS BLENDING + WET TIDAL ZONE
+    // 1. CLIFF STRATA (very faint on clay) + SLOPE GRASS BLENDING + WET TIDAL ZONE
     float tilt = v_world_pos.x * 0.055 + v_world_pos.z * 0.035;
-    float strata_coord = v_world_pos.y * 1.65 + tilt + wash_n1 * 2.4 + wash_n2 * 0.8;
+    float strata_coord = v_world_pos.y * 1.45 + tilt + wash_n1 * 2.0;
     float strata_wave = sin(strata_coord * 3.14159);
-    float strata_band = smoothstep(-0.35, 0.55, strata_wave);
+    float strata_band = smoothstep(-0.45, 0.55, strata_wave);
 
-    // Subtle mineral ochre/grey variation between rock beds
-    vec3 strata_warm = wash_col * vec3(1.10, 1.02, 0.88);
-    vec3 strata_cool = wash_col * vec3(0.84, 0.88, 0.92);
+    // Very subtle warm/cool clay variation (not busy)
+    vec3 strata_warm = wash_col * vec3(1.03, 1.01, 0.96);
+    vec3 strata_cool = wash_col * vec3(0.95, 0.96, 0.98);
     wash_col = mix(strata_cool, strata_warm, strata_band);
-    light_col = mix(light_col * 0.92, light_col * 1.05, strata_band);
+    light_col = mix(light_col * 0.97, light_col * 1.02, strata_band);
 
-    // Fine sedimentary bedding ink lines & vertical fracture cracks
-    float bed_line = 1.0 - smoothstep(0.0, 0.11, abs(fract(strata_coord * 0.5) - 0.5));
-    float crack_val = abs(wash_n2 - 0.5) + abs(micro_n - 0.5) * 0.4;
-    float crack_line = 1.0 - smoothstep(0.015, 0.055, crack_val);
-    detail_ink = max(bed_line * 0.42, crack_line * 0.48);
+    // Very faint sedimentary lines & hairline cracks on clay
+    float bed_line = 1.0 - smoothstep(0.0, 0.10, abs(fract(strata_coord * 0.5) - 0.5));
+    float crack_val = abs(wash_n2 - 0.5) + abs(micro_n - 0.5) * 0.35;
+    float crack_line = 1.0 - smoothstep(0.014, 0.048, crack_val);
+    detail_ink = max(bed_line * 0.11, crack_line * 0.13);
 
-    // Slope-based coastal grass / tussock on flatter upper ledges (N.y > 0.65)
+    // Slope-based coastal grass / tussock on flatter upper ledges (kept rich as-is)
     float grass_mask = smoothstep(0.62, 0.78, N.y) * smoothstep(2.0, 5.2, v_world_pos.y);
     vec3 grass_wash = mix(vec3(0.28, 0.48, 0.25), vec3(0.46, 0.66, 0.34), wash_n2);
     vec3 grass_light = vec3(0.64, 0.80, 0.48);
     wash_col = mix(wash_col, grass_wash, grass_mask);
     light_col = mix(light_col, grass_light, grass_mask);
-    detail_ink *= (1.0 - grass_mask * 0.75);
+    detail_ink *= (1.0 - grass_mask * 0.85);
 
     // Wet tidal zone near waterline (0..1.25m + dynamic surge)
     float tide_top = 1.20 + sample_rock_surge(v_world_pos.z) * 0.55;
@@ -275,10 +275,10 @@ export function createInkMaterial({
   tone = 0.72,
   contrast = 1.24,
   dotScale = 1.65,
-  stipple = 0.34,
-  outline = 0.84,
-  hatch = 0.45,
-  grain = 0.09,
+  stipple = 0.0,
+  outline = 0.78,
+  hatch = 0.30,
+  grain = 0.0,
   detailMode = 'standard',
   side = THREE.FrontSide,
 } = {}) {

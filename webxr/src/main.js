@@ -76,22 +76,61 @@ const floatingBar = document.getElementById('floating-bar');
 const btnReenterVr = document.getElementById('btn-reenter-vr');
 const btnLineup = document.getElementById('btn-lineup');
 const btnMenu = document.getElementById('btn-menu');
+const touchControls = document.getElementById('touch-controls');
+const carvePad = document.getElementById('carve-pad');
+const carveKnob = document.getElementById('carve-knob');
+const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+
+function updateCarveFromClientX(clientX) {
+  if (!carvePad || !carveKnob) return;
+  const rect = carvePad.getBoundingClientRect();
+  const norm = Math.max(-1, Math.min(1, ((clientX - rect.left) / rect.width) * 2 - 1));
+  xrRig.touchCarveInput = norm;
+  carveKnob.style.left = `${50 + norm * 42}%`;
+}
+
+function resetTouchCarve() {
+  xrRig.touchCarveInput = 0.0;
+  if (carveKnob) carveKnob.style.left = '50%';
+}
+
+if (carvePad) {
+  let activePointerId = null;
+  carvePad.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    activePointerId = e.pointerId;
+    carvePad.setPointerCapture(e.pointerId);
+    updateCarveFromClientX(e.clientX);
+  });
+  carvePad.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== activePointerId) return;
+    e.stopPropagation();
+    updateCarveFromClientX(e.clientX);
+  });
+  const endDrag = (e) => {
+    if (e.pointerId !== activePointerId) return;
+    activePointerId = null;
+    resetTouchCarve();
+  };
+  carvePad.addEventListener('pointerup', endDrag);
+  carvePad.addEventListener('pointercancel', endDrag);
+}
 
 let vrSupported = false;
 
 async function checkWebXR() {
   if (!('xr' in navigator)) {
-    vrStatus.textContent = 'WebXR not detected in this browser — open this URL in Meta Quest Browser for VR, or try 2D Preview below.';
+    vrStatus.textContent = 'WebXR not detected — play right here on Tablet/Desktop, or open in a VR headset browser.';
     return;
   }
   try {
     vrSupported = await navigator.xr.isSessionSupported('immersive-vr');
     if (vrSupported) {
-      vrStatus.textContent = 'Meta Quest / WebXR headset ready!';
+      vrStatus.textContent = 'VR headset ready!';
       btnEnterVr.disabled = false;
       btnReenterVr.style.display = 'inline-block';
     } else {
-      vrStatus.textContent = 'No VR headset active — use Meta Quest Browser for VR, or try 2D Desktop Preview.';
+      vrStatus.textContent = 'No VR headset active — tap below to play on Tablet / Desktop, or open in VR.';
     }
   } catch (err) {
     vrStatus.textContent = `WebXR check note: ${err.message}`;
@@ -107,6 +146,7 @@ async function startVRSession() {
     await renderer.xr.setSession(session);
     overlay.classList.add('hidden');
     floatingBar.classList.remove('visible');
+    if (touchControls) touchControls.classList.remove('visible');
     boardHud.showToast('SPREAD ARMS — TILT HANDS VS HORIZON TO CARVE', 4.2);
     trackEvent('vr_session_start');
     session.addEventListener('end', () => {
@@ -124,7 +164,10 @@ btnDesktop.addEventListener('click', () => {
   coastalAudio.start();
   overlay.classList.add('hidden');
   floatingBar.classList.add('visible');
-  trackEvent('desktop_preview_start');
+  if (isTouchDevice && touchControls) {
+    touchControls.classList.add('visible');
+  }
+  trackEvent(isTouchDevice ? 'tablet_session_start' : 'desktop_preview_start');
 });
 btnLineup.addEventListener('click', () => supBoard.resetToLineup());
 btnMenu.addEventListener('click', () => boardHud.toggleMenu());

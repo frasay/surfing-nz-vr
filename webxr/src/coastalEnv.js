@@ -108,20 +108,7 @@ export class CoastalEnvironment {
           float sun_bloom = pow(sun_dot, 14.0) * 0.32 + pow(sun_dot, 110.0) * 0.85;
           col = mix(col, vec3(1.0, 0.985, 0.92), clamp(sun_bloom, 0.0, 1.0));
 
-          // Ultra-fine delicate sky stipple dots (2.5px)
-          vec2 sc = gl_FragCoord.xy / 2.5;
-          vec2 cell = fract(sc) - 0.5;
-          float lum = dot(col, vec3(0.299, 0.587, 0.114));
-          float dot_r = (1.0 - lum) * 0.52;
-          float dot_ink = 1.0 - smoothstep(dot_r - 0.16, dot_r + 0.16, length(cell));
-          col = mix(col, vec3(0.16, 0.34, 0.46), dot_ink * 0.18);
-
-          // Subtle 18fps 16mm film grain
-          float frame = floor(u_time * 18.0);
-          float grain = (hash21(floor(gl_FragCoord.xy * 0.5) + frame * 13.7) - 0.5) * 0.08;
-          col = clamp(col + vec3(grain), 0.04, 1.0);
-
-          gl_FragColor = vec4(col, 1.0);
+          gl_FragColor = vec4(clamp(col, 0.04, 1.0), 1.0);
         }
       `,
     });

@@ -31,6 +31,10 @@ export class XRSupRig {
     this._desktopYawOffset = 0.0;
     this._desktopPitch = -0.14;
     this._dragging = false;
+    this.touchCarveInput = 0.0;
+    this._lookTouchId = null;
+    this._lastTouchX = 0;
+    this._lastTouchY = 0;
     this.keys = {};
 
     this._leftCtrl = null;
@@ -138,6 +142,43 @@ export class XRSupRig {
       this._desktopYawOffset = clamp(this._desktopYawOffset - e.movementX * 0.004, -1.55, 1.55);
       this._desktopPitch = clamp(this._desktopPitch - e.movementY * 0.004, -0.75, 0.55);
     });
+
+    // Tablet / touch look-around on the 3D canvas
+    const dom = this.renderer.domElement;
+    dom.addEventListener('touchstart', (e) => {
+      if (this.renderer.xr.isPresenting || this._lookTouchId !== null) return;
+      const t = e.changedTouches[0];
+      if (!t) return;
+      this._lookTouchId = t.identifier;
+      this._lastTouchX = t.clientX;
+      this._lastTouchY = t.clientY;
+    }, { passive: true });
+
+    dom.addEventListener('touchmove', (e) => {
+      if (this.renderer.xr.isPresenting || this._lookTouchId === null) return;
+      for (const t of e.changedTouches) {
+        if (t.identifier === this._lookTouchId) {
+          const dx = t.clientX - this._lastTouchX;
+          const dy = t.clientY - this._lastTouchY;
+          this._lastTouchX = t.clientX;
+          this._lastTouchY = t.clientY;
+          this._desktopYawOffset = clamp(this._desktopYawOffset - dx * 0.0045, -1.55, 1.55);
+          this._desktopPitch = clamp(this._desktopPitch - dy * 0.0045, -0.75, 0.55);
+          break;
+        }
+      }
+    }, { passive: true });
+
+    const clearLookTouch = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === this._lookTouchId) {
+          this._lookTouchId = null;
+          break;
+        }
+      }
+    };
+    dom.addEventListener('touchend', clearLookTouch, { passive: true });
+    dom.addEventListener('touchcancel', clearLookTouch, { passive: true });
   }
 
   pulseBothHaptics(intensity, durationMs) {
@@ -257,8 +298,9 @@ export class XRSupRig {
   }
 
   _processDesktopControls(delta) {
-    const targetCarve = (this.keys['KeyD'] ? 1 : 0) - (this.keys['KeyA'] ? 1 : 0);
-    this.supBoard.armCarveInput = lerp(this.supBoard.armCarveInput, targetCarve, clamp(delta * 9.0, 0, 1));
+    const keyCarve = (this.keys['KeyD'] ? 1 : 0) - (this.keys['KeyA'] ? 1 : 0);
+    const targetCarve = clamp(keyCarve + this.touchCarveInput, -1.0, 1.0);
+    this.supBoard.armCarveInput = lerp(this.supBoard.armCarveInput, targetCarve, clamp(delta * 10.0, 0, 1));
     this.supBoard.armSpreadFactor = 0.9;
     this.supBoard.assistYawInput = 0.0;
 

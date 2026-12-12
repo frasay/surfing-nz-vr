@@ -207,31 +207,17 @@ void main() {
   float lum = clamp(0.18 + 0.44 * height_grad + 0.34 * ndotl + 0.24 * v_face_energy + 0.22 * fresnel + spec * 0.8, 0.0, 1.0);
   vec3 painted_water = mix(water_gouache, paper_col, 0.16 + smoothstep(0.78, 0.98, lum) * 0.22);
 
-  // --- 2. Ultra-Fine Dense 1.65px Deep Blue-Green Stipple Dots + Ink Wave Contours ---
-  vec2 sc = gl_FragCoord.xy / 1.65;
-  float c45 = 0.7071;
-  vec2 rot_sc = vec2(sc.x * c45 - sc.y * c45, sc.x * c45 + sc.y * c45);
-  vec2 cell = fract(rot_sc) - 0.5;
-  float dist_dot = length(cell);
-  float dot_radius = (1.0 - lum) * 0.58;
-  float dot_ink = 1.0 - smoothstep(dot_radius - 0.18, dot_radius + 0.18, dist_dot);
-
   // Topographic ink contours tracing the concave wave face
   float contour_phase = v_wave_height * 5.6 + (n1 - 0.5) * 0.52;
   float contour_f = abs(fract(contour_phase) - 0.5);
   float slope_mag = length(N.xz);
-  float contour_line = (1.0 - smoothstep(0.024, 0.068, contour_f)) * smoothstep(0.06, 0.26, slope_mag) * 0.64;
+  float contour_line = (1.0 - smoothstep(0.024, 0.068, contour_f)) * smoothstep(0.06, 0.26, slope_mag) * 0.58;
 
   // Fine water-flow ink streaks so board speed reads crisply in VR
-  float flow_stroke = smoothstep(0.68, 0.80, n2 * 0.58 + n3 * 0.42) * (1.0 - smoothstep(0.68, 0.94, lum)) * 0.36;
-
-  // Fine diagonal hatching in deepest wave troughs
-  float hatch_coord = (gl_FragCoord.x * 0.74 - gl_FragCoord.y * 0.58) * 0.60;
-  float hatch_line = smoothstep(0.58, 0.90, sin(hatch_coord + n1 * 3.0));
-  float trough_hatch = (1.0 - smoothstep(0.06, 0.34, lum)) * hatch_line * 0.38;
+  float flow_stroke = smoothstep(0.68, 0.80, n2 * 0.58 + n3 * 0.42) * (1.0 - smoothstep(0.68, 0.94, lum)) * 0.32;
 
   vec3 deep_ink = vec3(0.015, 0.14, 0.22);
-  float line_and_dot = clamp(max(max(dot_ink * 0.30, contour_line), max(trough_hatch, flow_stroke)), 0.0, 1.0);
+  float line_and_dot = clamp(max(contour_line, flow_stroke), 0.0, 1.0);
   vec3 col = mix(painted_water, deep_ink, line_and_dot);
 
   // Overexposed sunlit water sparkles
@@ -261,12 +247,7 @@ void main() {
   float haze = smoothstep(110.0, 240.0, dist);
   col = mix(col, vec3(0.88, 0.94, 0.95), haze * 0.80);
 
-  // Subtle 18fps 16mm celluloid film grain
-  float film_frame = floor(u_time * 18.0);
-  float grain = (hash12(floor(gl_FragCoord.xy * 0.5) + film_frame * 19.7) - 0.5) * 0.10;
-  col = clamp(col + vec3(grain), 0.03, 1.0);
-
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(clamp(col, 0.03, 1.0), 1.0);
 }
 `;
 
