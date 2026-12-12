@@ -93,8 +93,15 @@ vec3 evaluate_ocean(float world_x, float world_z, float t) {
     face_energy = max(face_energy, clean_face);
   }
 
-  float rock_edge = exp(-pow((bx - 24.5) / 3.2, 2.0)) * smoothstep(-18.0, -6.0, world_z);
-  foam = clamp(max(foam, rock_edge * (0.45 + 0.25 * sin(t * 2.1 + world_z * 0.2))), 0.0, 1.0);
+  float rock_surge = 0.0;
+  for (int j = 0; j < 4; j++) {
+    float age_r = mod(t - float(j) * u_wave_spacing, u_set_period);
+    float zc_r = u_z_spawn + age_r * u_wave_speed;
+    rock_surge = max(rock_surge, exp(-pow((world_z - zc_r) / 6.8, 2.0)));
+  }
+  float rock_edge = exp(-pow((bx - 24.5) / 3.8, 2.0)) * smoothstep(-18.0, -5.0, world_z);
+  float dynamic_rock_foam = rock_edge * (0.28 + 0.72 * rock_surge) * (0.78 + 0.22 * sin(t * 2.4 + world_z * 0.25));
+  foam = clamp(max(foam, dynamic_rock_foam), 0.0, 1.0);
 
   return vec3(h, foam, clamp(face_energy, 0.0, 1.0));
 }
@@ -200,31 +207,31 @@ void main() {
   float lum = clamp(0.18 + 0.44 * height_grad + 0.34 * ndotl + 0.24 * v_face_energy + 0.22 * fresnel + spec * 0.8, 0.0, 1.0);
   vec3 painted_water = mix(water_gouache, paper_col, 0.16 + smoothstep(0.78, 0.98, lum) * 0.22);
 
-  // --- 2. Ultra-Fine Dense 2.1px Deep Blue-Green Stipple Dots + Ink Wave Contours ---
-  vec2 sc = gl_FragCoord.xy / 2.15;
+  // --- 2. Ultra-Fine Dense 1.65px Deep Blue-Green Stipple Dots + Ink Wave Contours ---
+  vec2 sc = gl_FragCoord.xy / 1.65;
   float c45 = 0.7071;
   vec2 rot_sc = vec2(sc.x * c45 - sc.y * c45, sc.x * c45 + sc.y * c45);
   vec2 cell = fract(rot_sc) - 0.5;
   float dist_dot = length(cell);
-  float dot_radius = (1.0 - lum) * 0.62;
-  float dot_ink = 1.0 - smoothstep(dot_radius - 0.16, dot_radius + 0.16, dist_dot);
+  float dot_radius = (1.0 - lum) * 0.58;
+  float dot_ink = 1.0 - smoothstep(dot_radius - 0.18, dot_radius + 0.18, dist_dot);
 
   // Topographic ink contours tracing the concave wave face
   float contour_phase = v_wave_height * 5.6 + (n1 - 0.5) * 0.52;
   float contour_f = abs(fract(contour_phase) - 0.5);
   float slope_mag = length(N.xz);
-  float contour_line = (1.0 - smoothstep(0.025, 0.072, contour_f)) * smoothstep(0.06, 0.26, slope_mag) * 0.76;
+  float contour_line = (1.0 - smoothstep(0.024, 0.068, contour_f)) * smoothstep(0.06, 0.26, slope_mag) * 0.64;
 
   // Fine water-flow ink streaks so board speed reads crisply in VR
-  float flow_stroke = smoothstep(0.68, 0.80, n2 * 0.58 + n3 * 0.42) * (1.0 - smoothstep(0.68, 0.94, lum)) * 0.46;
+  float flow_stroke = smoothstep(0.68, 0.80, n2 * 0.58 + n3 * 0.42) * (1.0 - smoothstep(0.68, 0.94, lum)) * 0.36;
 
   // Fine diagonal hatching in deepest wave troughs
-  float hatch_coord = (gl_FragCoord.x * 0.74 - gl_FragCoord.y * 0.58) * 0.54;
+  float hatch_coord = (gl_FragCoord.x * 0.74 - gl_FragCoord.y * 0.58) * 0.60;
   float hatch_line = smoothstep(0.58, 0.90, sin(hatch_coord + n1 * 3.0));
-  float trough_hatch = (1.0 - smoothstep(0.06, 0.36, lum)) * hatch_line * 0.48;
+  float trough_hatch = (1.0 - smoothstep(0.06, 0.34, lum)) * hatch_line * 0.38;
 
   vec3 deep_ink = vec3(0.015, 0.14, 0.22);
-  float line_and_dot = clamp(max(max(dot_ink * 0.46, contour_line), max(trough_hatch, flow_stroke)), 0.0, 1.0);
+  float line_and_dot = clamp(max(max(dot_ink * 0.30, contour_line), max(trough_hatch, flow_stroke)), 0.0, 1.0);
   vec3 col = mix(painted_water, deep_ink, line_and_dot);
 
   // Overexposed sunlit water sparkles

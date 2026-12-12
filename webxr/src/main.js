@@ -158,6 +158,7 @@ renderer.setAnimationLoop((nowMs) => {
     }
 
     inkSharedUniforms.u_time.value = waveField.simTime;
+    inkSharedUniforms.u_base_height.value = waveField.baseWaveHeight * waveField.heightScale;
     coastalEnv.update(waveField.simTime);
     oceanMesh.update(frameDt, supBoard.position);
     boardHud.update(frameDt);

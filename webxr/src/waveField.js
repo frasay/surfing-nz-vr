@@ -163,8 +163,15 @@ export class WaveField {
       faceEnergy = Math.max(faceEnergy, cleanFace);
     }
 
-    const rockEdge = Math.exp(-Math.pow((bx - 24.5) / 3.2, 2.0)) * smoothstep(-18.0, -6.0, worldZ);
-    foam = clamp(Math.max(foam, rockEdge * (0.45 + 0.25 * Math.sin(t * 2.1 + worldZ * 0.2))), 0.0, 1.0);
+    let rockSurge = 0.0;
+    for (let j = 0; j < NUM_SET_WAVES; j++) {
+      const age = posMod(t - j * this.waveSpacing, this.setPeriod);
+      const zCrest = this.zSpawn + age * this.waveSpeed;
+      rockSurge = Math.max(rockSurge, Math.exp(-Math.pow((worldZ - zCrest) / 6.8, 2.0)));
+    }
+    const rockEdge = Math.exp(-Math.pow((bx - 24.5) / 3.8, 2.0)) * smoothstep(-18.0, -5.0, worldZ);
+    const dynamicRockFoam = rockEdge * (0.28 + 0.72 * rockSurge) * (0.78 + 0.22 * Math.sin(t * 2.4 + worldZ * 0.25));
+    foam = clamp(Math.max(foam, dynamicRockFoam), 0.0, 1.0);
 
     return { height: h, foam, faceEnergy: clamp(faceEnergy, 0.0, 1.0) };
   }

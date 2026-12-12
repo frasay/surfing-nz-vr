@@ -134,7 +134,7 @@ export class BoardHud {
     ctx.fillStyle = '#073b4c';
     ctx.font = 'bold 26px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('SURF AOTEAROA — SETTINGS', 330, 48);
+    ctx.fillText('SURFING NZ VR — SETTINGS', 330, 48);
 
     const breakStr = this.settings.breakDirection > 0 ? 'Right-Hander' : 'Left-Hander';
     const carveStr = `${Math.round(this.settings.carveSensitivity * 100)}%`;

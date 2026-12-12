@@ -144,29 +144,30 @@ export class CoastalEnvironment {
     const bdir = this.settings ? this.settings.breakDirection : 1.0;
     const rng = mulberry32(4207);
 
-    // Rich watery gouache + ultra-fine stipple Aotearoa palette
-    const rockVolcanic = createInkMaterial({ washColor: 0x3b4852, lightColor: 0x6b7c87, inkColor: 0x111a20, washOpacity: 0.84, tone: 0.44, dotScale: 2.2, outline: 0.94, hatch: 0.72 });
-    const rockMossy = createInkMaterial({ washColor: 0x4b7853, lightColor: 0x8db582, inkColor: 0x16331e, washOpacity: 0.82, tone: 0.58, dotScale: 2.2, outline: 0.90, hatch: 0.60 });
-    const rockGranite = createInkMaterial({ washColor: 0x918c82, lightColor: 0xd1cabe, inkColor: 0x2c3034, washOpacity: 0.80, tone: 0.68, dotScale: 2.25, outline: 0.92, hatch: 0.55 });
-    const rockOchre = createInkMaterial({ washColor: 0xb5956b, lightColor: 0xe6cda6, inkColor: 0x45321e, washOpacity: 0.82, tone: 0.72, dotScale: 2.25, outline: 0.90, hatch: 0.52 });
-    const concreteMat = createInkMaterial({ washColor: 0xc9c5b8, lightColor: 0xf0ede2, inkColor: 0x3b4042, washOpacity: 0.76, tone: 0.82, dotScale: 2.3, outline: 0.90, hatch: 0.38 });
-    const timberMat = createInkMaterial({ washColor: 0x7d5d3e, lightColor: 0xb8926a, inkColor: 0x2e1e10, washOpacity: 0.84, tone: 0.58, dotScale: 2.2, outline: 0.94, hatch: 0.68 });
+    // Rich watery gouache + ultra-fine 1.65px stipple + procedural surface detail modes
+    const rockVolcanic = createInkMaterial({ washColor: 0x3b4852, lightColor: 0x6b7c87, inkColor: 0x111a20, washOpacity: 0.84, tone: 0.48, detailMode: 'coastal_rock' });
+    const rockMossy = createInkMaterial({ washColor: 0x4b7853, lightColor: 0x8db582, inkColor: 0x16331e, washOpacity: 0.82, tone: 0.58, detailMode: 'coastal_rock' });
+    const rockGranite = createInkMaterial({ washColor: 0x918c82, lightColor: 0xd1cabe, inkColor: 0x2c3034, washOpacity: 0.80, tone: 0.68, detailMode: 'coastal_rock' });
+    const rockOchre = createInkMaterial({ washColor: 0xb5956b, lightColor: 0xe6cda6, inkColor: 0x45321e, washOpacity: 0.82, tone: 0.72, detailMode: 'coastal_rock' });
+    const concreteMat = createInkMaterial({ washColor: 0xc9c5b8, lightColor: 0xf0ede2, inkColor: 0x3b4042, washOpacity: 0.76, tone: 0.82, detailMode: 'masonry' });
+    const timberMat = createInkMaterial({ washColor: 0x7d5d3e, lightColor: 0xb8926a, inkColor: 0x2e1e10, washOpacity: 0.84, tone: 0.58 });
 
-    // Lighthouse & Keeper's Cottage gouache materials
-    const lhStone = createInkMaterial({ washColor: 0xb8af9c, lightColor: 0xe6dfd0, inkColor: 0x342f28, washOpacity: 0.80, tone: 0.74, dotScale: 2.2, outline: 0.94, hatch: 0.56 });
-    const lhRed = createInkMaterial({ washColor: 0xc4362d, lightColor: 0xef6c60, inkColor: 0x5c110d, washOpacity: 0.86, tone: 0.68, dotScale: 2.15, outline: 0.95, hatch: 0.55 });
-    const lhWhite = createInkMaterial({ washColor: 0xebeae0, lightColor: 0xfcfcf7, inkColor: 0x2a333b, washOpacity: 0.70, tone: 0.92, dotScale: 2.3, outline: 0.90, hatch: 0.22 });
-    const lhIron = createInkMaterial({ washColor: 0x343d45, lightColor: 0x62707d, inkColor: 0x0e1216, washOpacity: 0.88, tone: 0.36, dotScale: 2.1, outline: 0.98, hatch: 0.76 });
-    const lhCopper = createInkMaterial({ washColor: 0x478c79, lightColor: 0x86c7b4, inkColor: 0x153b31, washOpacity: 0.84, tone: 0.68, dotScale: 2.2, outline: 0.94, hatch: 0.50 });
+    // Lighthouse & Keeper's Cottage gouache materials with masonry & corrugated iron detail
+    const lhStone = createInkMaterial({ washColor: 0xb8af9c, lightColor: 0xe6dfd0, inkColor: 0x342f28, washOpacity: 0.80, tone: 0.74, detailMode: 'masonry' });
+    const lhRed = createInkMaterial({ washColor: 0xc4362d, lightColor: 0xef6c60, inkColor: 0x5c110d, washOpacity: 0.86, tone: 0.68 });
+    const lhRoofRed = createInkMaterial({ washColor: 0xc4362d, lightColor: 0xef6c60, inkColor: 0x5c110d, washOpacity: 0.86, tone: 0.68, detailMode: 'corrugated' });
+    const lhWhite = createInkMaterial({ washColor: 0xebeae0, lightColor: 0xfcfcf7, inkColor: 0x2a333b, washOpacity: 0.70, tone: 0.92 });
+    const lhIron = createInkMaterial({ washColor: 0x343d45, lightColor: 0x62707d, inkColor: 0x0e1216, washOpacity: 0.88, tone: 0.36 });
+    const lhCopper = createInkMaterial({ washColor: 0x478c79, lightColor: 0x86c7b4, inkColor: 0x153b31, washOpacity: 0.84, tone: 0.68 });
 
-    // Aotearoa Headlands, Pōhutukawa, Flax & Distant Mountains
-    const cliffSandstone = createInkMaterial({ washColor: 0xb89364, lightColor: 0xe5ca9e, inkColor: 0x4a341e, washOpacity: 0.82, tone: 0.70, dotScale: 2.3, outline: 0.88, hatch: 0.58 });
-    const grassCoastal = createInkMaterial({ washColor: 0x598f4d, lightColor: 0x9bc47c, inkColor: 0x1a3d20, washOpacity: 0.82, tone: 0.74, dotScale: 2.3, outline: 0.80, hatch: 0.42 });
-    const pohutukawaLeaf = createInkMaterial({ washColor: 0x2f633e, lightColor: 0x629668, inkColor: 0x102b19, washOpacity: 0.86, tone: 0.56, dotScale: 2.2, outline: 0.92, hatch: 0.64 });
-    const pohutukawaBloom = createInkMaterial({ washColor: 0xd42c2c, lightColor: 0xff6b5c, inkColor: 0x690d11, washOpacity: 0.90, tone: 0.74, dotScale: 2.1, outline: 0.85, hatch: 0.40 });
-    const flaxMat = createInkMaterial({ washColor: 0x4b8047, lightColor: 0x89ba73, inkColor: 0x193818, washOpacity: 0.84, tone: 0.66, dotScale: 2.2, outline: 0.88, hatch: 0.48 });
-    const mountainMist = createInkMaterial({ washColor: 0x5a7f8c, lightColor: 0x99b8c2, inkColor: 0x233d4a, washOpacity: 0.72, tone: 0.72, dotScale: 2.4, outline: 0.65, hatch: 0.35 });
-    const sandMat = createInkMaterial({ washColor: 0xd9c296, lightColor: 0xf5e8c8, inkColor: 0x6e5735, washOpacity: 0.76, tone: 0.88, dotScale: 2.4, outline: 0.45, hatch: 0.20 });
+    // Aotearoa Headlands (stratified cliff_strata + slope grass), Pōhutukawa foliage, Flax & Distant Mountains
+    const cliffSandstone = createInkMaterial({ washColor: 0xb89364, lightColor: 0xe5ca9e, inkColor: 0x4a341e, washOpacity: 0.84, tone: 0.72, detailMode: 'cliff_strata' });
+    const grassCoastal = createInkMaterial({ washColor: 0x598f4d, lightColor: 0x9bc47c, inkColor: 0x1a3d20, washOpacity: 0.82, tone: 0.74, detailMode: 'cliff_strata' });
+    const pohutukawaLeaf = createInkMaterial({ washColor: 0x2f633e, lightColor: 0x629668, inkColor: 0x102b19, washOpacity: 0.86, tone: 0.58, detailMode: 'foliage' });
+    const pohutukawaBloom = createInkMaterial({ washColor: 0xd42c2c, lightColor: 0xff6b5c, inkColor: 0x690d11, washOpacity: 0.90, tone: 0.74 });
+    const flaxMat = createInkMaterial({ washColor: 0x4b8047, lightColor: 0x89ba73, inkColor: 0x193818, washOpacity: 0.84, tone: 0.66 });
+    const mountainMist = createInkMaterial({ washColor: 0x5a7f8c, lightColor: 0x99b8c2, inkColor: 0x233d4a, washOpacity: 0.72, tone: 0.72, detailMode: 'cliff_strata' });
+    const sandMat = createInkMaterial({ washColor: 0xd9c296, lightColor: 0xf5e8c8, inkColor: 0x6e5735, washOpacity: 0.76, tone: 0.88 });
 
     const rockGeo = new THREE.DodecahedronGeometry(1.0, 1);
     const cragGeo = new THREE.DodecahedronGeometry(1.0, 0);
@@ -233,7 +234,7 @@ export class CoastalEnvironment {
     }
 
     // --- 2. Detailed Red-and-White Coastal Lighthouse + Keeper's Cottage ---
-    this._buildDetailedLighthouseAndCottage(bdir, lhStone, lhRed, lhWhite, lhIron, lhCopper, timberMat);
+    this._buildDetailedLighthouseAndCottage(bdir, lhStone, lhRed, lhRoofRed, lhWhite, lhIron, lhCopper, timberMat);
 
     // --- 3. Offshore Volcanic Sea Stacks ---
     const seaStacks = [
@@ -315,7 +316,7 @@ export class CoastalEnvironment {
     const bach = new THREE.Mesh(new THREE.BoxGeometry(6.4, 3.6, 4.8), lhWhite);
     bach.position.set(-38 * bdir, 2.6, 124);
     this.worldRoot.add(bach);
-    const bachRoof = new THREE.Mesh(new THREE.ConeGeometry(5.0, 2.2, 4), lhRed);
+    const bachRoof = new THREE.Mesh(new THREE.ConeGeometry(5.0, 2.2, 4), lhRoofRed);
     bachRoof.position.set(-38 * bdir, 5.4, 124);
     bachRoof.rotation.y = Math.PI * 0.25;
     this.worldRoot.add(bachRoof);
@@ -388,7 +389,7 @@ export class CoastalEnvironment {
     this.worldRoot.add(g);
   }
 
-  _buildDetailedLighthouseAndCottage(bdir, lhStone, lhRed, lhWhite, lhIron, lhCopper, timberMat) {
+  _buildDetailedLighthouseAndCottage(bdir, lhStone, lhRed, lhRoofRed, lhWhite, lhIron, lhCopper, timberMat) {
     const lh = new THREE.Group();
     lh.position.set(26.5 * bdir, 2.4, -13.8);
     this.worldRoot.add(lh);
@@ -503,7 +504,7 @@ export class CoastalEnvironment {
     cBody.position.y = 1.25;
     cottage.add(cBody);
 
-    const cRoof = new THREE.Mesh(new THREE.ConeGeometry(3.5, 1.7, 4), lhRed);
+    const cRoof = new THREE.Mesh(new THREE.ConeGeometry(3.5, 1.7, 4), lhRoofRed);
     cRoof.position.y = 3.3;
     cRoof.rotation.y = Math.PI * 0.25;
     cottage.add(cRoof);
