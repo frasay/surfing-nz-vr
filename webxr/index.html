@@ -195,17 +195,48 @@
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
       pointer-events: none;
     }
+    .loc-picker {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .loc-btn {
+      flex: 1;
+      background: #f0f5f3;
+      color: #073b4c;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      border: 2px solid #073b4c;
+      border-radius: 8px;
+      padding: 9px 10px;
+      cursor: pointer;
+    }
+    .loc-btn.active {
+      background: #073b4c;
+      color: #fafaf6;
+    }
+    .loc-btn.sunset.active {
+      background: #b54528;
+      border-color: #7c2414;
+      color: #fff7ed;
+    }
   </style>
 </head>
 <body>
   <div id="overlay">
     <div class="card">
-      <div class="badge">Watery Gouache · Procedural Cliffs &amp; Surge · WebXR</div>
+      <div class="badge">Hollow Barrels · 2 NZ Locations · WebXR</div>
       <h1>SURFING NZ VR</h1>
       <p class="subtitle">
-        Auto drop-in on emerald-teal waves peeling off the Aotearoa lighthouse headland.
+        Drop into hollow curling barrels at Breakwater Point or Lyall Bay, Wellington at sunset.
         Spread your arms in VR — or slide to carve on a tablet or desktop.
       </p>
+
+      <div class="loc-picker">
+        <button id="loc-breakwater" class="loc-btn active">Breakwater Point (Day)</button>
+        <button id="loc-lyall-bay" class="loc-btn sunset">Lyall Bay, Wellington (Sunset)</button>
+      </div>
 
       <div id="vr-status" class="vr-status">Checking WebXR headset support…</div>
 
@@ -217,13 +248,13 @@
       <div class="controls">
         <strong>VR Controls (Any Dual-Controller Headset):</strong>
         <ul>
-          <li><strong>Auto Drop-In:</strong> Wait out the back — your board drops in automatically as the set wave lifts your tail.</li>
+          <li><strong>Get Tubed:</strong> Carve high into the hollow pocket beneath the curling lip to ride inside the barrel!</li>
           <li><strong>Carve on the Wave:</strong> Spread your arms wide and tilt your hands left/right against the horizon.</li>
-          <li><strong>A / X:</strong> Out the back · <strong>Left Stick Click:</strong> Settings</li>
+          <li><strong>A / X:</strong> Out the back · <strong>Left Stick Click:</strong> Settings (Location, Wave Size, Sound)</li>
         </ul>
         <div style="margin-top:8px;">
           <strong>Tablet:</strong> Drag bottom bar to carve · Drag screen to look<br/>
-          <strong>Desktop:</strong> <code>A / D</code> carve · <code>Right-Drag</code> look · <code>R</code> out the back · <code>M</code> settings
+          <strong>Desktop:</strong> <code>A/D</code> carve · <code>L</code> location · <code>N</code> sound · <code>R</code> out back · <code>M</code> menu
         </div>
       </div>
     </div>
@@ -231,7 +262,9 @@
 
   <div id="floating-bar">
     <button id="btn-reenter-vr" class="mini-btn" style="display:none;">Enter VR</button>
-    <button id="btn-lineup" class="mini-btn">Out the Back (R)</button>
+    <button id="btn-location" class="mini-btn">Spot: Breakwater</button>
+    <button id="btn-sound" class="mini-btn">Sound: ON</button>
+    <button id="btn-lineup" class="mini-btn">Out Back (R)</button>
     <button id="btn-menu" class="mini-btn">Settings (M)</button>
   </div>
 

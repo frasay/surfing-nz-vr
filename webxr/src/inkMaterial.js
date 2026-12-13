@@ -20,6 +20,8 @@ export const inkSharedUniforms = {
   u_wave_spacing: { value: 8.5 },
   u_z_spawn: { value: -78.0 },
   u_base_height: { value: 2.25 },
+  u_sunset_mix: { value: 0.0 },
+  u_haze_color: { value: new THREE.Color(0xe6f2f5) },
 };
 
 const DETAIL_MODE_MAP = {
@@ -55,6 +57,8 @@ uniform float u_set_period;
 uniform float u_wave_spacing;
 uniform float u_z_spawn;
 uniform float u_base_height;
+uniform float u_sunset_mix;
+uniform vec3 u_haze_color;
 
 uniform vec3 u_wash_color;
 uniform vec3 u_light_color;
@@ -250,15 +254,18 @@ void main() {
   vec3 col = mix(gouache_base, ink_col, stipple_alpha);
 
   // Wet rock specular gleam + crisp contour ink
-  col = mix(col, vec3(0.98, 0.99, 0.98), clamp(wet_spec, 0.0, 0.88));
+  col = mix(col, mix(vec3(0.98, 0.99, 0.98), vec3(1.0, 0.80, 0.52), u_sunset_mix), clamp(wet_spec, 0.0, 0.88));
+  // Warm golden-apricot sunset wash on sunlit faces when u_sunset_mix > 0
+  vec3 sunset_tint = mix(vec3(0.76, 0.64, 0.78), vec3(1.06, 0.84, 0.66), ndotl);
+  col = mix(col, col * sunset_tint, u_sunset_mix * 0.72);
   col = mix(col, ink_col * 0.40, outline);
 
   // Atmospheric coastal haze
   float dist = length(v_world_pos - cameraPosition);
   float haze = smoothstep(120.0, 285.0, dist);
-  col = mix(col, vec3(0.90, 0.95, 0.96), haze * 0.70);
+  col = mix(col, u_haze_color, haze * 0.72);
 
-  // Subtle 18fps 16mm celluloid film grain
+  // Subtle 18fps 16mm celluloid film grain (0.0 by default)
   float film_frame = floor(u_time * 18.0);
   float grain = (hash12(floor(gl_FragCoord.xy * 0.5) + film_frame * 17.3) - 0.5) * u_grain_str;
   col = clamp(col + vec3(grain), 0.03, 1.0);
@@ -294,6 +301,8 @@ export function createInkMaterial({
       u_wave_spacing: inkSharedUniforms.u_wave_spacing,
       u_z_spawn: inkSharedUniforms.u_z_spawn,
       u_base_height: inkSharedUniforms.u_base_height,
+      u_sunset_mix: inkSharedUniforms.u_sunset_mix,
+      u_haze_color: inkSharedUniforms.u_haze_color,
       u_wash_color: { value: new THREE.Color(effectiveWash) },
       u_light_color: { value: new THREE.Color(lightColor) },
       u_ink_color: { value: new THREE.Color(inkColor) },

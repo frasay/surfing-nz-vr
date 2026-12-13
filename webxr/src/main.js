@@ -26,9 +26,9 @@ renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
 document.body.appendChild(renderer.domElement);
 
-// Build synchronized coastal surf world & player systems (pure drop-in & surf, no paddle!)
+// Build synchronized coastal surf world & player systems
 const waveField = new WaveField(settings);
-const oceanMesh = new OceanMesh(waveField);
+const oceanMesh = new OceanMesh(waveField, settings);
 const coastalEnv = new CoastalEnvironment(waveField, settings);
 const supBoard = new SupBoard(waveField, coastalEnv, settings);
 const boardHud = new BoardHud(supBoard, settings);
@@ -43,13 +43,26 @@ scene.add(xrRig.originGroup);
 
 // Wire feedback hooks
 supBoard.onWaveCaught = () => {
-  boardHud.showToast('DROP-IN! SPREAD ARMS & TILT TO CARVE ->', 2.6);
+  boardHud.showToast('DROP-IN! CARVE HIGH INTO THE BARREL ->', 2.4);
   xrRig.pulseBothHaptics(0.42, 90);
   coastalAudio.triggerSplash(0.75);
   trackEvent('wave_caught', {
+    location: settings.getLocation().id,
     wave_preset: settings.getWavePresetName(),
     break_direction: settings.breakDirection > 0 ? 'right' : 'left',
     vr_active: settings.isVrActive,
+  });
+};
+supBoard.onBarrelEntered = () => {
+  boardHud.showToast('IN THE BARREL!! HOLD YOUR LINE!', 2.2);
+  xrRig.pulseBothHaptics(0.35, 140);
+};
+supBoard.onBarrelExited = (tubeDur) => {
+  boardHud.showToast(`SPIT OUT! ${tubeDur.toFixed(1)}s TUBE RIDE!`, 2.6);
+  xrRig.pulseBothHaptics(0.50, 120);
+  trackEvent('tube_ride', {
+    location: settings.getLocation().id,
+    tube_time_s: Number(tubeDur.toFixed(1)),
   });
 };
 supBoard.onWipedOut = () => {
@@ -62,24 +75,44 @@ supBoard.onWipedOut = () => {
   });
 };
 supBoard.onReset = () => {
-  boardHud.showToast('OUT THE BACK — NEXT SET INCOMING', 2.0);
+  boardHud.showToast(`${settings.getLocation().shortName.toUpperCase()} — NEXT SET INCOMING`, 2.0);
 };
 
 boardHud.showToast('SPREAD ARMS — TILT HANDS VS HORIZON TO CARVE', 4.0);
 
-// --- Landing Overlay & WebXR Session Management ---
+// --- Landing Overlay, Location Picker, Sound Toggle & WebXR Session Management ---
 const overlay = document.getElementById('overlay');
 const vrStatus = document.getElementById('vr-status');
 const btnEnterVr = document.getElementById('btn-enter-vr');
 const btnDesktop = document.getElementById('btn-desktop');
 const floatingBar = document.getElementById('floating-bar');
 const btnReenterVr = document.getElementById('btn-reenter-vr');
+const btnLocation = document.getElementById('btn-location');
+const btnSound = document.getElementById('btn-sound');
 const btnLineup = document.getElementById('btn-lineup');
 const btnMenu = document.getElementById('btn-menu');
+const locBreakwaterBtn = document.getElementById('loc-breakwater');
+const locLyallBayBtn = document.getElementById('loc-lyall-bay');
 const touchControls = document.getElementById('touch-controls');
 const carvePad = document.getElementById('carve-pad');
 const carveKnob = document.getElementById('carve-knob');
 const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+
+function syncUIWithSettings() {
+  coastalAudio.setEnabled(settings.soundEnabled);
+  const loc = settings.getLocation();
+  if (btnSound) btnSound.textContent = settings.soundEnabled ? 'Sound: ON' : 'Sound: OFF';
+  if (btnLocation) btnLocation.textContent = `Spot: ${loc.shortName}`;
+  if (locBreakwaterBtn) locBreakwaterBtn.classList.toggle('active', loc.id === 'breakwater');
+  if (locLyallBayBtn) locLyallBayBtn.classList.toggle('active', loc.id === 'lyall_bay');
+}
+settings.onChange(syncUIWithSettings);
+syncUIWithSettings();
+
+if (locBreakwaterBtn) locBreakwaterBtn.addEventListener('click', () => settings.setLocationById('breakwater'));
+if (locLyallBayBtn) locLyallBayBtn.addEventListener('click', () => settings.setLocationById('lyall_bay'));
+if (btnLocation) btnLocation.addEventListener('click', () => settings.cycleLocation());
+if (btnSound) btnSound.addEventListener('click', () => settings.toggleSound());
 
 function updateCarveFromClientX(clientX) {
   if (!carvePad || !carveKnob) return;
@@ -148,7 +181,7 @@ async function startVRSession() {
     floatingBar.classList.remove('visible');
     if (touchControls) touchControls.classList.remove('visible');
     boardHud.showToast('SPREAD ARMS — TILT HANDS VS HORIZON TO CARVE', 4.2);
-    trackEvent('vr_session_start');
+    trackEvent('vr_session_start', { location: settings.getLocation().id });
     session.addEventListener('end', () => {
       overlay.classList.remove('hidden');
       trackEvent('vr_session_end', { waves_caught: settings.wavesCaught });
@@ -167,7 +200,7 @@ btnDesktop.addEventListener('click', () => {
   if (isTouchDevice && touchControls) {
     touchControls.classList.add('visible');
   }
-  trackEvent(isTouchDevice ? 'tablet_session_start' : 'desktop_preview_start');
+  trackEvent(isTouchDevice ? 'tablet_session_start' : 'desktop_preview_start', { location: settings.getLocation().id });
 });
 btnLineup.addEventListener('click', () => supBoard.resetToLineup());
 btnMenu.addEventListener('click', () => boardHud.toggleMenu());
@@ -205,7 +238,7 @@ renderer.setAnimationLoop((nowMs) => {
     coastalEnv.update(waveField.simTime);
     oceanMesh.update(frameDt, supBoard.position);
     boardHud.update(frameDt);
-    coastalAudio.update(frameDt, supBoard.velocity.length(), supBoard.isRidingWave);
+    coastalAudio.update(frameDt, supBoard.velocity.length(), supBoard.isRidingWave, supBoard.isInBarrel);
   }
 
   renderer.render(scene, camera);

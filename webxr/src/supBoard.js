@@ -59,6 +59,7 @@ export class SupBoard {
 
     this.isWaitingOutBack = true;
     this.isRidingWave = false;
+    this.isInBarrel = false;
     this.isWipedOut = false;
     this._wipeoutTimer = 0.0;
     this._bayIdleTimer = 0.0;
@@ -66,6 +67,8 @@ export class SupBoard {
     this._lastFramePos = new THREE.Vector3();
 
     this.onWaveCaught = null;
+    this.onBarrelEntered = null;
+    this.onBarrelExited = null;
     this.onWipedOut = null;
     this.onReset = null;
 
@@ -271,7 +274,7 @@ export class SupBoard {
       this.triggerWipeout();
     }
 
-    // Ride tracking
+    // Ride & Barrel Tube tracking
     const ridingNow =
       (faceEnergy > 0.20 && speedFwd > 3.8) ||
       (this.isRidingWave && speedFwd > 2.8 && (faceEnergy > 0.10 || foam > 0.25));
@@ -281,7 +284,28 @@ export class SupBoard {
       if (this.onWaveCaught) this.onWaveCaught();
     } else if (!ridingNow && this.isRidingWave) {
       this.isRidingWave = false;
+      this.isInBarrel = false;
       if (this.settings) this.settings.recordRideFinished();
+    }
+
+    // Check if surfer is tucked cleanly inside the hollow 3D curling barrel!
+    const barrelInfo = this.isRidingWave && this.waveField.sampleBarrelState
+      ? this.waveField.sampleBarrelState(pos.x, pos.z)
+      : { inBarrel: false, barrelDepth: 0.0 };
+
+    if (barrelInfo.inBarrel && !this.isInBarrel) {
+      this.isInBarrel = true;
+      if (this.settings) this.settings.isInBarrel = true;
+      if (this.onBarrelEntered) this.onBarrelEntered();
+    } else if (!barrelInfo.inBarrel && this.isInBarrel) {
+      this.isInBarrel = false;
+      const tubeDur = this.settings ? this.settings.currentTubeTime : 0.0;
+      if (this.settings) this.settings.recordTubeFinished();
+      if (tubeDur > 0.35 && this.onBarrelExited) this.onBarrelExited(tubeDur);
+    }
+
+    if (this.isInBarrel && this.settings) {
+      this.settings.currentTubeTime += delta;
     }
 
     // After finishing a ride and slowing down in the calm bay, smoothly cycle back out the back
@@ -324,6 +348,10 @@ export class SupBoard {
       if (speed > this.settings.topSpeedMps) this.settings.topSpeedMps = speed;
       if (this.isWipedOut) {
         this.settings.rideState = 'WIPEOUT';
+      } else if (this.isInBarrel) {
+        this.settings.rideState = 'BARREL!!';
+        this.settings.currentRideTime += delta;
+        this.settings.currentRideDistance += pos.distanceTo(this._lastFramePos);
       } else if (this.isRidingWave) {
         this.settings.rideState = 'RIDING';
         this.settings.currentRideTime += delta;

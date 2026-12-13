@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 
-const MENU_ITEMS = 5;
+const MENU_ITEMS = 7;
 
 /**
  * Diegetic 3D board-nose HUD with real-time Arms-vs-Horizon Balance Bar,
- * floating toast notifications, and Surf & Comfort Settings Menu.
+ * Tube Timer, floating toasts, and Settings Menu (Location, Wave Size, Sound ON/OFF, etc.).
  */
 export class BoardHud {
   constructor(supBoard, settings) {
@@ -60,15 +60,15 @@ export class BoardHud {
   _buildMenuPanel() {
     this._menuCanvas = document.createElement('canvas');
     this._menuCanvas.width = 660;
-    this._menuCanvas.height = 370;
+    this._menuCanvas.height = 450;
     this._menuCtx = this._menuCanvas.getContext('2d');
     this._menuTex = new THREE.CanvasTexture(this._menuCanvas);
 
     this._menuMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.08, 0.62),
+      new THREE.PlaneGeometry(1.10, 0.75),
       new THREE.MeshBasicMaterial({ map: this._menuTex, transparent: true, depthWrite: false })
     );
-    this._menuMesh.position.set(0, 1.05, -0.55);
+    this._menuMesh.position.set(0, 1.08, -0.55);
     this._menuMesh.visible = false;
     this.group.add(this._menuMesh);
     this._redrawMenu();
@@ -110,11 +110,13 @@ export class BoardHud {
   activateSelectedOption() {
     if (!this.settings) return;
     switch (this.selectedIndex) {
-      case 0: this.settings.cycleWavePreset(); break;
-      case 1: this.settings.toggleBreakDirection(); break;
-      case 2: this.settings.cycleCarveSensitivity(); break;
-      case 3: this.settings.cycleHorizonTilt(); break;
-      case 4: this.toggleMenu(); break;
+      case 0: this.settings.cycleLocation(); break;
+      case 1: this.settings.cycleWavePreset(); break;
+      case 2: this.settings.toggleBreakDirection(); break;
+      case 3: this.settings.cycleCarveSensitivity(); break;
+      case 4: this.settings.cycleHorizonTilt(); break;
+      case 5: this.settings.toggleSound(); break;
+      case 6: this.toggleMenu(); break;
     }
     this._redrawMenu();
   }
@@ -122,39 +124,43 @@ export class BoardHud {
   _redrawMenu() {
     if (!this._menuCtx || !this.settings) return;
     const ctx = this._menuCtx;
-    ctx.clearRect(0, 0, 660, 370);
+    ctx.clearRect(0, 0, 660, 450);
     ctx.fillStyle = 'rgba(248, 248, 243, 0.95)';
     ctx.strokeStyle = '#073b4c';
     ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.roundRect(8, 8, 644, 354, 14);
+    ctx.roundRect(8, 8, 644, 434, 14);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = '#073b4c';
     ctx.font = 'bold 26px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('SURFING NZ VR — SETTINGS', 330, 48);
+    ctx.fillText('SURFING NZ VR — SETTINGS', 330, 46);
 
+    const locStr = this.settings.getLocation().shortName;
     const breakStr = this.settings.breakDirection > 0 ? 'Right-Hander' : 'Left-Hander';
     const carveStr = `${Math.round(this.settings.carveSensitivity * 100)}%`;
     const tiltStr = this.settings.horizonTiltFactor < 0.05 ? 'Locked 0% (Comfort)' : `${Math.round(this.settings.horizonTiltFactor * 100)}%`;
+    const soundStr = this.settings.soundEnabled ? 'ON' : 'OFF (Muted)';
 
     const rows = [
+      `Location:       ${locStr}`,
       `Wave Size:      ${this.settings.getWavePresetName()}`,
       `Point Break:    ${breakStr}`,
       `Arm Carve Sens: ${carveStr}`,
       `Horizon Tilt:   ${tiltStr}`,
+      `Ocean Sound:    ${soundStr}`,
       'Close Menu',
     ];
 
     ctx.textAlign = 'left';
-    ctx.font = 'bold 22px monospace';
+    ctx.font = 'bold 21px monospace';
     rows.forEach((row, idx) => {
-      const y = 104 + idx * 44;
+      const y = 98 + idx * 43;
       if (idx === this.selectedIndex) {
         ctx.fillStyle = '#073b4c';
-        ctx.fillRect(34, y - 26, 592, 36);
+        ctx.fillRect(34, y - 25, 592, 35);
         ctx.fillStyle = '#f8fafc';
         ctx.fillText(`> ${row}`, 48, y);
       } else {
@@ -164,9 +170,9 @@ export class BoardHud {
     });
 
     ctx.textAlign = 'center';
-    ctx.font = '17px monospace';
+    ctx.font = '16px monospace';
     ctx.fillStyle = '#3f3f46';
-    ctx.fillText('Stick: Select | A/X: Change | Keys 1-4 on Desktop', 330, 340);
+    ctx.fillText('Stick: Select | A/X: Change | Keys: L Loc, N Sound', 330, 422);
     this._menuTex.needsUpdate = true;
   }
 
@@ -175,8 +181,8 @@ export class BoardHud {
     const ctx = this._hudCtx;
     ctx.clearRect(0, 0, 512, 186);
 
-    ctx.fillStyle = 'rgba(248, 248, 243, 0.90)';
-    ctx.strokeStyle = '#073b4c';
+    ctx.fillStyle = this.settings.isInBarrel ? 'rgba(255, 245, 224, 0.94)' : 'rgba(248, 248, 243, 0.90)';
+    ctx.strokeStyle = this.settings.isInBarrel ? '#b52822' : '#073b4c';
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.roundRect(6, 6, 500, 174, 12);
@@ -187,14 +193,15 @@ export class BoardHud {
 
     ctx.textAlign = 'center';
     ctx.font = 'bold 26px monospace';
-    ctx.fillStyle = this.settings.rideState === 'RIDING' ? '#0b6e64' : '#073b4c';
+    ctx.fillStyle = this.settings.isInBarrel
+      ? '#b52822'
+      : (this.settings.rideState === 'RIDING' ? '#0b6e64' : '#073b4c');
     ctx.fillText(`${this.settings.rideState}   ${kmh} km/h`, 256, 42);
 
     // Visual Arms-vs-Horizon Carve Bar
     const cx = 256;
     const cy = 84;
     const barHalf = 110;
-    // Dotted flat horizon reference
     ctx.strokeStyle = 'rgba(7, 59, 76, 0.35)';
     ctx.lineWidth = 2;
     ctx.setLineDash([6, 6]);
@@ -204,7 +211,6 @@ export class BoardHud {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Live arm tilt bar (right hand lower -> right end dips down)
     const angle = this.supBoard.armCarveInput * 0.34;
     const dx = Math.cos(angle) * barHalf;
     const dy = Math.sin(angle) * barHalf;
@@ -222,17 +228,25 @@ export class BoardHud {
     ctx.arc(cx + dx, cy + dy, 7, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.font = '20px monospace';
+    ctx.font = '19px monospace';
     ctx.fillStyle = '#1e293b';
-    ctx.fillText(
-      `Next Set: ${this.settings.nextWaveEta.toFixed(1)}s  Ride: ${this.settings.currentRideTime.toFixed(1)}s (Best ${this.settings.bestRideTime.toFixed(1)}s)`,
-      256,
-      132
-    );
+    if (this.settings.isInBarrel || this.settings.bestTubeTime > 0.35) {
+      ctx.fillText(
+        `Tube: ${this.settings.currentTubeTime.toFixed(1)}s (Best ${this.settings.bestTubeTime.toFixed(1)}s) | Ride: ${this.settings.currentRideTime.toFixed(1)}s`,
+        256,
+        132
+      );
+    } else {
+      ctx.fillText(
+        `Set: ${this.settings.nextWaveEta.toFixed(1)}s  Ride: ${this.settings.currentRideTime.toFixed(1)}s (Best ${this.settings.bestRideTime.toFixed(1)}s)`,
+        256,
+        132
+      );
+    }
 
     ctx.font = '15px monospace';
     ctx.fillStyle = '#475569';
-    ctx.fillText('Spread Arms & Tilt Hands to Carve | A/X: Out Back', 256, 162);
+    ctx.fillText(`${this.settings.getLocation().shortName} | Sound: ${this.settings.soundEnabled ? 'ON' : 'OFF'}`, 256, 162);
     this._hudTex.needsUpdate = true;
   }
 
