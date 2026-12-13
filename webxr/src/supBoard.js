@@ -126,18 +126,18 @@ export class SupBoard {
     if (this.onReset) this.onReset();
   }
 
-  triggerWipeout() {
+  triggerWipeout(reason = 'wave') {
     if (this.isWipedOut) return;
     this.isWipedOut = true;
     this._wipeoutTimer = 1.65;
     this.isRidingWave = false;
     this.isWaitingOutBack = false;
-    this.velocity.multiplyScalar(0.28);
+    this.velocity.multiplyScalar(reason === 'rock' ? -0.18 : 0.28);
     if (this.settings) {
       this.settings.recordRideFinished();
       this.settings.rideState = 'WIPEOUT';
     }
-    if (this.onWipedOut) this.onWipedOut();
+    if (this.onWipedOut) this.onWipedOut(reason);
   }
 
   step(delta) {
@@ -242,15 +242,19 @@ export class SupBoard {
       this.velocity.multiplyScalar(this.maxSurfSpeed / horizSpeed);
     }
 
-    // Breakwater rock collision -> triggers wipeout & returns out the back
+    // Breakwater & sea stack rock collision -> physical knock, haptic wipeout & return out the back
     if (this.coastalEnv && this.coastalEnv.rockColliders) {
       for (const rock of this.coastalEnv.rockColliders) {
         const dx = pos.x - rock.x;
         const dz = pos.z - rock.z;
         const rad = rock.r + 1.55;
         const dist = Math.hypot(dx, dz);
-        if (dist < rad && dist > 0.001) {
-          this.triggerWipeout();
+        if (dist < rad) {
+          const nx = dist > 0.001 ? dx / dist : 0.0;
+          const nz = dist > 0.001 ? dz / dist : -1.0;
+          pos.x = rock.x + nx * rad;
+          pos.z = rock.z + nz * rad;
+          this.triggerWipeout('rock');
           break;
         }
       }

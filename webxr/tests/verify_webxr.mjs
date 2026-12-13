@@ -87,4 +87,22 @@ const outsideTube = wf.sampleBarrelState(b0.wxPeel - 35.0 * b0.breakDir, b0.zCre
 assert.equal(outsideTube.inBarrel, false, 'Expected surfer far out on shoulder to be outside barrel');
 console.log(`[PASS] 3.0m-only barrel geometry & pocket detection verified (strength=${b0.strength.toFixed(2)})`);
 
+// 6. Verify big sea stack rock collision triggers wipeout('rock') & returns out the back
+let wipeoutReason = null;
+board.coastalEnv = { rockColliders: [{ x: -96, z: 76, r: 6.4 * 1.15, isSeaStack: true }] };
+board.onWipedOut = (reason) => { wipeoutReason = reason; };
+board.resetToLineup();
+board.isWaitingOutBack = false;
+board.position.set(-96 + 5.0, 0.0, 76.0);
+board.velocity.set(-5.0, 0.0, 0.0);
+board.step(DT);
+assert.equal(board.isWipedOut, true, 'Contacting big sea stack rock must trigger wipeout');
+assert.equal(wipeoutReason, 'rock', 'Rock collision must report reason === "rock" for haptic knock');
+for (let i = 0; i < 140; i++) {
+  wf.step(DT);
+  board.step(DT);
+}
+assert.equal(board.isWaitingOutBack, true, 'Rock wipeout must return surfer out the back');
+console.log('[PASS] Big rock collision -> haptic knock wipeout -> out the back verified');
+
 console.log('=== ALL WEBXR PURE SURF PHYSICS TESTS PASSED ===');

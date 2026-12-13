@@ -259,6 +259,13 @@ export class CoastalEnvironment {
       base.position.set(st.x, -0.2, st.z);
       base.scale.set(st.sx * 1.22, 1.6, st.sz * 1.22);
       this.worldRoot.add(base);
+
+      this.rockColliders.push({
+        x: st.x,
+        z: st.z,
+        r: Math.max(st.sx, st.sz) * 1.15,
+        isSeaStack: true,
+      });
     }
 
     // --- 4. Aotearoa Headlands with Pōhutukawa Trees (Crimson Blossoms!), Flax & Distant Mount Karioi ---

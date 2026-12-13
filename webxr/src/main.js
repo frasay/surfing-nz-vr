@@ -66,11 +66,17 @@ supBoard.onBarrelExited = (tubeDur) => {
     tube_time_s: Number(tubeDur.toFixed(1)),
   });
 };
-supBoard.onWipedOut = () => {
-  boardHud.showToast('WIPEOUT — HEADING OUT THE BACK...', 1.8);
-  xrRig.pulseBothHaptics(0.75, 180);
+supBoard.onWipedOut = (reason = 'wave') => {
+  if (reason === 'rock') {
+    boardHud.showToast('HIT THE ROCKS! WIPEOUT — HEADING OUT THE BACK...', 2.0);
+    xrRig.pulseBothHaptics(1.0, 240);
+  } else {
+    boardHud.showToast('WIPEOUT — HEADING OUT THE BACK...', 1.8);
+    xrRig.pulseBothHaptics(0.75, 180);
+  }
   coastalAudio.triggerSplash(1.0);
   trackEvent('wipeout', {
+    reason,
     ride_time_s: Number(settings.currentRideTime.toFixed(1)),
     top_speed_kmh: Number((settings.topSpeedMps * 3.6).toFixed(1)),
   });
