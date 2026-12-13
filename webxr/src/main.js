@@ -43,11 +43,14 @@ scene.add(xrRig.originGroup);
 
 // Wire feedback hooks
 supBoard.onWaveCaught = () => {
-  boardHud.showToast('DROP-IN! CARVE HIGH INTO THE BARREL ->', 2.4);
+  const msg = settings.getBarrelIntensity() > 0.25
+    ? 'DROP-IN! CARVE HIGH INTO THE BARREL ->'
+    : 'DROP-IN! CARVE THE CLEAN WALL ->';
+  boardHud.showToast(msg, 2.4);
   xrRig.pulseBothHaptics(0.42, 90);
   coastalAudio.triggerSplash(0.75);
   trackEvent('wave_caught', {
-    location: settings.getLocation().id,
+    time_of_day: settings.getTimeOfDay().id,
     wave_preset: settings.getWavePresetName(),
     break_direction: settings.breakDirection > 0 ? 'right' : 'left',
     vr_active: settings.isVrActive,
@@ -61,7 +64,7 @@ supBoard.onBarrelExited = (tubeDur) => {
   boardHud.showToast(`SPIT OUT! ${tubeDur.toFixed(1)}s TUBE RIDE!`, 2.6);
   xrRig.pulseBothHaptics(0.50, 120);
   trackEvent('tube_ride', {
-    location: settings.getLocation().id,
+    time_of_day: settings.getTimeOfDay().id,
     tube_time_s: Number(tubeDur.toFixed(1)),
   });
 };
@@ -75,24 +78,24 @@ supBoard.onWipedOut = () => {
   });
 };
 supBoard.onReset = () => {
-  boardHud.showToast(`${settings.getLocation().shortName.toUpperCase()} — NEXT SET INCOMING`, 2.0);
+  boardHud.showToast(`BREAKWATER (${settings.getTimeOfDay().shortName.toUpperCase()}) — NEXT SET INCOMING`, 2.0);
 };
 
 boardHud.showToast('SPREAD ARMS — TILT HANDS VS HORIZON TO CARVE', 4.0);
 
-// --- Landing Overlay, Location Picker, Sound Toggle & WebXR Session Management ---
+// --- Landing Overlay, Time-of-Day Picker, Sound Toggle & WebXR Session Management ---
 const overlay = document.getElementById('overlay');
 const vrStatus = document.getElementById('vr-status');
 const btnEnterVr = document.getElementById('btn-enter-vr');
 const btnDesktop = document.getElementById('btn-desktop');
 const floatingBar = document.getElementById('floating-bar');
 const btnReenterVr = document.getElementById('btn-reenter-vr');
-const btnLocation = document.getElementById('btn-location');
+const btnTime = document.getElementById('btn-time');
 const btnSound = document.getElementById('btn-sound');
 const btnLineup = document.getElementById('btn-lineup');
 const btnMenu = document.getElementById('btn-menu');
-const locBreakwaterBtn = document.getElementById('loc-breakwater');
-const locLyallBayBtn = document.getElementById('loc-lyall-bay');
+const todDayBtn = document.getElementById('tod-day');
+const todSunsetBtn = document.getElementById('tod-sunset');
 const touchControls = document.getElementById('touch-controls');
 const carvePad = document.getElementById('carve-pad');
 const carveKnob = document.getElementById('carve-knob');
@@ -100,18 +103,18 @@ const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 
 function syncUIWithSettings() {
   coastalAudio.setEnabled(settings.soundEnabled);
-  const loc = settings.getLocation();
+  const tod = settings.getTimeOfDay();
   if (btnSound) btnSound.textContent = settings.soundEnabled ? 'Sound: ON' : 'Sound: OFF';
-  if (btnLocation) btnLocation.textContent = `Spot: ${loc.shortName}`;
-  if (locBreakwaterBtn) locBreakwaterBtn.classList.toggle('active', loc.id === 'breakwater');
-  if (locLyallBayBtn) locLyallBayBtn.classList.toggle('active', loc.id === 'lyall_bay');
+  if (btnTime) btnTime.textContent = `Sky: ${tod.shortName}`;
+  if (todDayBtn) todDayBtn.classList.toggle('active', tod.id === 'day');
+  if (todSunsetBtn) todSunsetBtn.classList.toggle('active', tod.id === 'sunset');
 }
 settings.onChange(syncUIWithSettings);
 syncUIWithSettings();
 
-if (locBreakwaterBtn) locBreakwaterBtn.addEventListener('click', () => settings.setLocationById('breakwater'));
-if (locLyallBayBtn) locLyallBayBtn.addEventListener('click', () => settings.setLocationById('lyall_bay'));
-if (btnLocation) btnLocation.addEventListener('click', () => settings.cycleLocation());
+if (todDayBtn) todDayBtn.addEventListener('click', () => settings.setTimeOfDayById('day'));
+if (todSunsetBtn) todSunsetBtn.addEventListener('click', () => settings.setTimeOfDayById('sunset'));
+if (btnTime) btnTime.addEventListener('click', () => settings.cycleTimeOfDay());
 if (btnSound) btnSound.addEventListener('click', () => settings.toggleSound());
 
 function updateCarveFromClientX(clientX) {
@@ -181,7 +184,7 @@ async function startVRSession() {
     floatingBar.classList.remove('visible');
     if (touchControls) touchControls.classList.remove('visible');
     boardHud.showToast('SPREAD ARMS — TILT HANDS VS HORIZON TO CARVE', 4.2);
-    trackEvent('vr_session_start', { location: settings.getLocation().id });
+    trackEvent('vr_session_start', { time_of_day: settings.getTimeOfDay().id });
     session.addEventListener('end', () => {
       overlay.classList.remove('hidden');
       trackEvent('vr_session_end', { waves_caught: settings.wavesCaught });
@@ -200,7 +203,7 @@ btnDesktop.addEventListener('click', () => {
   if (isTouchDevice && touchControls) {
     touchControls.classList.add('visible');
   }
-  trackEvent(isTouchDevice ? 'tablet_session_start' : 'desktop_preview_start', { location: settings.getLocation().id });
+  trackEvent(isTouchDevice ? 'tablet_session_start' : 'desktop_preview_start', { time_of_day: settings.getTimeOfDay().id });
 });
 btnLineup.addEventListener('click', () => supBoard.resetToLineup());
 btnMenu.addEventListener('click', () => boardHud.toggleMenu());

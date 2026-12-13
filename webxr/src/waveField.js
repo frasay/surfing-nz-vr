@@ -76,6 +76,9 @@ export class WaveField {
     this._uniforms.u_reef_origin.value.set(this.reefOriginX, this.reefOriginZ);
     this._uniforms.u_reef_slope.value = this.reefSlope;
     this._uniforms.u_swell_amps.value.set(this.swellAmp1, this.swellAmp2);
+    if (this._uniforms.u_barrel_intensity) {
+      this._uniforms.u_barrel_intensity.value = this.settings ? this.settings.getBarrelIntensity() : 0.0;
+    }
   }
 
   step(delta) {

@@ -254,10 +254,10 @@ void main() {
   vec3 col = mix(gouache_base, ink_col, stipple_alpha);
 
   // Wet rock specular gleam + crisp contour ink
-  col = mix(col, mix(vec3(0.98, 0.99, 0.98), vec3(1.0, 0.80, 0.52), u_sunset_mix), clamp(wet_spec, 0.0, 0.88));
-  // Warm golden-apricot sunset wash on sunlit faces when u_sunset_mix > 0
-  vec3 sunset_tint = mix(vec3(0.76, 0.64, 0.78), vec3(1.06, 0.84, 0.66), ndotl);
-  col = mix(col, col * sunset_tint, u_sunset_mix * 0.72);
+  col = mix(col, mix(vec3(0.98, 0.99, 0.98), vec3(1.0, 0.88, 0.72), u_sunset_mix), clamp(wet_spec, 0.0, 0.88));
+  // Soft Malibu peach-rose sunset wash on sunlit faces when u_sunset_mix > 0
+  vec3 sunset_tint = mix(vec3(0.88, 0.80, 0.88), vec3(1.04, 0.91, 0.82), ndotl);
+  col = mix(col, col * sunset_tint, u_sunset_mix * 0.42);
   col = mix(col, ink_col * 0.40, outline);
 
   // Atmospheric coastal haze

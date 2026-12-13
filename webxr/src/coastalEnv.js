@@ -34,8 +34,6 @@ export class CoastalEnvironment {
     this.lineupBuoy = null;
     this._birds = [];
     this._beaconBeam = null;
-    this._plane = null;
-    this._runwayLights = [];
 
     this._buildSkyAndLights();
     this.rebuildGeometry();
@@ -96,16 +94,16 @@ export class CoastalEnvironment {
           vec3 day_col = mix(day_horiz, day_mid, smoothstep(0.0, 0.28, up));
           day_col = mix(day_col, day_zenith, smoothstep(0.22, 0.88, up));
 
-          // Wellington Lyall Bay Sunset sky (apricot-gold horizon -> rose-coral -> deep twilight indigo)
-          vec3 sun_zenith = vec3(0.14, 0.16, 0.34);
-          vec3 sun_mid = vec3(0.78, 0.36, 0.38);
-          vec3 sun_horiz = vec3(0.98, 0.66, 0.36);
-          vec3 sunset_col = mix(sun_horiz, sun_mid, smoothstep(0.0, 0.32, up));
-          sunset_col = mix(sunset_col, sun_zenith, smoothstep(0.26, 0.86, up));
+          // Soft Malibu Sunset sky (warm peach-orange horizon -> flamingo rose-pink -> pastel lavender-blue)
+          vec3 sun_zenith = vec3(0.42, 0.48, 0.68);
+          vec3 sun_mid = vec3(0.94, 0.62, 0.68);
+          vec3 sun_horiz = vec3(0.98, 0.72, 0.50);
+          vec3 sunset_col = mix(sun_horiz, sun_mid, smoothstep(0.0, 0.34, up));
+          sunset_col = mix(sunset_col, sun_zenith, smoothstep(0.28, 0.88, up));
 
           vec3 col = mix(day_col, sunset_col, u_sunset_mix);
 
-          // Painterly drifting coastal clouds (gold-lit at sunset!)
+          // Painterly drifting coastal clouds (soft peach-pink lit at Malibu sunset)
           vec2 cloud_uv = d.xz / (max(d.y, 0.07) + 0.16) * 1.35 + vec2(u_time * 0.011, 0.0);
           float c1 = vnoise(cloud_uv);
           float c2 = vnoise(cloud_uv * 2.5 + vec2(4.1, 1.7));
@@ -113,15 +111,15 @@ export class CoastalEnvironment {
           float cloud_body = smoothstep(0.48, 0.74, c_val) * smoothstep(0.03, 0.22, d.y);
           float cloud_under = smoothstep(0.43, 0.50, c_val) * (1.0 - smoothstep(0.50, 0.58, c_val)) * smoothstep(0.04, 0.22, d.y);
 
-          vec3 cloud_lit = mix(vec3(0.985, 0.985, 0.965), vec3(1.0, 0.78, 0.54), u_sunset_mix);
-          vec3 cloud_shd = mix(vec3(0.54, 0.68, 0.76), vec3(0.36, 0.22, 0.36), u_sunset_mix);
-          col = mix(col, cloud_lit, cloud_body * 0.88);
-          col = mix(col, cloud_shd, cloud_under * 0.45);
+          vec3 cloud_lit = mix(vec3(0.985, 0.985, 0.965), vec3(1.0, 0.86, 0.74), u_sunset_mix);
+          vec3 cloud_shd = mix(vec3(0.54, 0.68, 0.76), vec3(0.70, 0.50, 0.62), u_sunset_mix);
+          col = mix(col, cloud_lit, cloud_body * 0.86);
+          col = mix(col, cloud_shd, cloud_under * 0.38);
 
-          // Glowing sun disc & atmospheric sunset bloom
+          // Gentle glowing sun disc & warm Malibu atmospheric bloom
           float sun_dot = max(dot(d, normalize(u_sun_dir)), 0.0);
-          float sun_bloom = pow(sun_dot, 12.0) * (0.30 + 0.38 * u_sunset_mix) + pow(sun_dot, 140.0) * 1.1;
-          vec3 bloom_col = mix(vec3(1.0, 0.985, 0.92), vec3(1.0, 0.88, 0.56), u_sunset_mix);
+          float sun_bloom = pow(sun_dot, 12.0) * (0.26 + 0.22 * u_sunset_mix) + pow(sun_dot, 140.0) * 0.95;
+          vec3 bloom_col = mix(vec3(1.0, 0.985, 0.92), vec3(1.0, 0.90, 0.74), u_sunset_mix);
           col = mix(col, bloom_col, clamp(sun_bloom, 0.0, 1.0));
 
           gl_FragColor = vec4(clamp(col, 0.04, 1.0), 1.0);
@@ -143,18 +141,16 @@ export class CoastalEnvironment {
     this.rockColliders = [];
     this._birds = [];
     this._beaconBeam = null;
-    this._plane = null;
-    this._runwayLights = [];
 
     const bdir = this.settings ? this.settings.breakDirection : 1.0;
-    const isLyallBay = this.settings && this.settings.getLocation().id === 'lyall_bay';
-    const rng = mulberry32(isLyallBay ? 7304 : 4207);
+    const isSunset = this.settings && this.settings.isSunset();
+    const rng = mulberry32(4207);
 
-    // Sync shared sunset/daylight lighting uniforms across all world materials
-    if (isLyallBay) {
-      inkSharedUniforms.u_sun_dir.value.set(-0.62, 0.17, 0.76).normalize();
-      inkSharedUniforms.u_sunset_mix.value = 1.0;
-      inkSharedUniforms.u_haze_color.value.set(0xe8a782);
+    // Sync shared daylight / Malibu sunset lighting uniforms across all world materials
+    if (isSunset) {
+      inkSharedUniforms.u_sun_dir.value.set(-0.56, 0.22, 0.80).normalize();
+      inkSharedUniforms.u_sunset_mix.value = 0.72;
+      inkSharedUniforms.u_haze_color.value.set(0xf5c4b8);
     } else {
       inkSharedUniforms.u_sun_dir.value.set(0.45, 0.72, 0.52).normalize();
       inkSharedUniforms.u_sunset_mix.value = 0.0;
@@ -337,10 +333,6 @@ export class CoastalEnvironment {
     bachRoof.position.set(-38 * bdir, 5.4, 124);
     bachRoof.rotation.y = Math.PI * 0.25;
     this.worldRoot.add(bachRoof);
-
-    if (isLyallBay) {
-      this._buildLyallBayLandmarks(bdir, concreteMat, lhWhite, lhRoofRed, lhIron);
-    }
 
     // --- 5. Lineup Channel Buoy ---
     this.lineupBuoy = new THREE.Group();
@@ -646,83 +638,6 @@ export class CoastalEnvironment {
     }
   }
 
-  _buildLyallBayLandmarks(bdir, concreteMat, whiteMat, roofRedMat, ironMat) {
-    // 1. Wellington Airport Southern Runway Extension & Seawall on the eastern flank of Lyall Bay
-    const runwayWall = new THREE.Mesh(new THREE.BoxGeometry(22, 4.2, 130), concreteMat);
-    runwayWall.position.set(58 * bdir, 1.4, 72);
-    this.worldRoot.add(runwayWall);
-
-    const tarmac = new THREE.Mesh(new THREE.BoxGeometry(18, 0.3, 126), ironMat);
-    tarmac.position.set(58 * bdir, 3.65, 72);
-    this.worldRoot.add(tarmac);
-
-    // Blinking approach runway light stanchions extending toward Cook Strait
-    const redLampMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
-    const whiteLampMat = new THREE.MeshBasicMaterial({ color: 0xfff4c2 });
-    for (let i = 0; i < 6; i++) {
-      const lz = 6 + i * 16;
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 5.5, 6), ironMat);
-      pole.position.set(58 * bdir, 2.8, lz);
-      this.worldRoot.add(pole);
-
-      const crossbar = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.22, 0.22), ironMat);
-      crossbar.position.set(58 * bdir, 5.5, lz);
-      this.worldRoot.add(crossbar);
-
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), i % 2 === 0 ? whiteLampMat.clone() : redLampMat.clone());
-      bulb.position.set(58 * bdir, 5.9, lz);
-      this.worldRoot.add(bulb);
-      this._runwayLights.push({ mesh: bulb, phase: i * 0.55 });
-    }
-
-    // Wellington Airport Control Tower silhouette behind the runway
-    const tower = new THREE.Group();
-    tower.position.set(82 * bdir, 3.0, 122);
-    const tShaft = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.8, 18, 8), concreteMat);
-    tShaft.position.y = 9.0;
-    const tCab = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 3.2, 3.8, 10), ironMat);
-    tCab.position.y = 19.5;
-    const tRoof = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.4, 0.7, 10), whiteMat);
-    tRoof.position.y = 21.8;
-    const tBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), redLampMat);
-    tBeacon.position.y = 23.0;
-    tower.add(tShaft, tCab, tRoof, tBeacon);
-    this.worldRoot.add(tower);
-
-    // 2. Iconic Maranui Surf Life Saving Club / Pavilion perched along the Lyall Bay seawall
-    const maranui = new THREE.Group();
-    maranui.position.set(-10 * bdir, 2.4, 118);
-    const mBase = new THREE.Mesh(new THREE.BoxGeometry(16, 4.2, 7.5), whiteMat);
-    mBase.position.y = 2.1;
-    const mRoof = new THREE.Mesh(new THREE.BoxGeometry(17.2, 1.0, 8.6), roofRedMat);
-    mRoof.position.y = 4.6;
-    const mDeck = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.35, 3.0), ironMat);
-    mDeck.position.set(0, 2.6, -4.5);
-    // Warm sunlit café windows glowing at sunset
-    const mWin = new THREE.Mesh(new THREE.BoxGeometry(12.5, 1.4, 0.25), new THREE.MeshBasicMaterial({ color: 0xffd27d }));
-    mWin.position.set(0, 3.0, -3.8);
-    maranui.add(mBase, mRoof, mDeck, mWin);
-    this.worldRoot.add(maranui);
-
-    // 3. Slow-gliding Wellington commuter plane descending on final approach over Cook Strait
-    const plane = new THREE.Group();
-    const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.35, 9.5, 8), whiteMat);
-    fuselage.rotation.x = Math.PI * 0.5;
-    const wings = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.16, 1.6), whiteMat);
-    wings.position.set(0, 0.1, -0.5);
-    const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.2, 1.5), ironMat);
-    tailFin.position.set(0, 1.1, 4.0);
-    const navL = new THREE.Mesh(new THREE.SphereGeometry(0.24, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff2e2e }));
-    navL.position.set(-5.2, 0.1, -0.5);
-    const navR = new THREE.Mesh(new THREE.SphereGeometry(0.24, 6, 4), new THREE.MeshBasicMaterial({ color: 0x34d399 }));
-    navR.position.set(5.2, 0.1, -0.5);
-    const headlight = new THREE.Mesh(new THREE.SphereGeometry(0.35, 6, 4), new THREE.MeshBasicMaterial({ color: 0xfff8d6 }));
-    headlight.position.set(0, -0.2, -4.8);
-    plane.add(fuselage, wings, tailFin, navL, navR, headlight);
-    this.worldRoot.add(plane);
-    this._plane = { group: plane, bdir };
-  }
-
   update(timeSec = 0) {
     if (this.lineupBuoy && this.waveField) {
       const sample = this.waveField.sampleFull(this.lineupBuoy.position.x, this.lineupBuoy.position.z);
@@ -733,22 +648,6 @@ export class CoastalEnvironment {
 
     if (this._beaconBeam) {
       this._beaconBeam.rotation.y = timeSec * 0.55;
-    }
-
-    // Sequenced Wellington Airport runway approach strobes
-    for (const rl of this._runwayLights) {
-      const pulse = 0.55 + 0.45 * Math.sin(timeSec * 5.0 - rl.phase);
-      rl.mesh.scale.setScalar(0.75 + pulse * 0.6);
-    }
-
-    // Commuter plane gliding down on final approach to Wellington Airport runway
-    if (this._plane) {
-      const cycle = (timeSec % 28.0) / 28.0; // 0..1 approach cycle
-      const pz = -150 + cycle * 285;
-      const py = Math.max(5.5, 42.0 * (1.0 - cycle * 0.92));
-      this._plane.group.position.set(58 * this._plane.bdir, py, pz);
-      this._plane.group.rotation.set(0.08, Math.PI, 0);
-      this._plane.group.visible = cycle < 0.92;
     }
 
     for (const b of this._birds) {

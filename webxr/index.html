@@ -217,8 +217,8 @@
       color: #fafaf6;
     }
     .loc-btn.sunset.active {
-      background: #b54528;
-      border-color: #7c2414;
+      background: linear-gradient(135deg, #e07a5f, #d96b88);
+      border-color: #9e3d56;
       color: #fff7ed;
     }
   </style>
@@ -226,16 +226,15 @@
 <body>
   <div id="overlay">
     <div class="card">
-      <div class="badge">Hollow Barrels · 2 NZ Locations · WebXR</div>
+      <div class="badge">Breakwater Bay · Day & Malibu Sunset · 3.0m Barrels</div>
       <h1>SURFING NZ VR</h1>
       <p class="subtitle">
-        Drop into hollow curling barrels at Breakwater Point or Lyall Bay, Wellington at sunset.
-        Spread your arms in VR — or slide to carve on a tablet or desktop.
+        Surf clean point-break walls or step up to 3.0m Green Room barrels at Breakwater Bay in Daylight or Malibu Sunset.
       </p>
 
       <div class="loc-picker">
-        <button id="loc-breakwater" class="loc-btn active">Breakwater Point (Day)</button>
-        <button id="loc-lyall-bay" class="loc-btn sunset">Lyall Bay, Wellington (Sunset)</button>
+        <button id="tod-day" class="loc-btn active">Breakwater Bay (Daylight)</button>
+        <button id="tod-sunset" class="loc-btn sunset">Breakwater Bay (Malibu Sunset)</button>
       </div>
 
       <div id="vr-status" class="vr-status">Checking WebXR headset support…</div>
@@ -248,13 +247,13 @@
       <div class="controls">
         <strong>VR Controls (Any Dual-Controller Headset):</strong>
         <ul>
-          <li><strong>Get Tubed:</strong> Carve high into the hollow pocket beneath the curling lip to ride inside the barrel!</li>
+          <li><strong>Wave Size & Barrels:</strong> Mellow (1.6m) & Clean Point (2.2m) are open walls; pick <strong>Green Room (3.0m)</strong> in Settings for hollow barrels!</li>
           <li><strong>Carve on the Wave:</strong> Spread your arms wide and tilt your hands left/right against the horizon.</li>
-          <li><strong>A / X:</strong> Out the back · <strong>Left Stick Click:</strong> Settings (Location, Wave Size, Sound)</li>
+          <li><strong>A / X:</strong> Out the back · <strong>Left Stick Click:</strong> Settings (Sky, Wave Size, Sound)</li>
         </ul>
         <div style="margin-top:8px;">
           <strong>Tablet:</strong> Drag bottom bar to carve · Drag screen to look<br/>
-          <strong>Desktop:</strong> <code>A/D</code> carve · <code>L</code> location · <code>N</code> sound · <code>R</code> out back · <code>M</code> menu
+          <strong>Desktop:</strong> <code>A/D</code> carve · <code>L</code> day/sunset · <code>1</code> wave size · <code>N</code> sound · <code>R</code> out back · <code>M</code> menu
         </div>
       </div>
     </div>
@@ -262,7 +261,7 @@
 
   <div id="floating-bar">
     <button id="btn-reenter-vr" class="mini-btn" style="display:none;">Enter VR</button>
-    <button id="btn-location" class="mini-btn">Spot: Breakwater</button>
+    <button id="btn-time" class="mini-btn">Sky: Daylight</button>
     <button id="btn-sound" class="mini-btn">Sound: ON</button>
     <button id="btn-lineup" class="mini-btn">Out Back (R)</button>
     <button id="btn-menu" class="mini-btn">Settings (M)</button>

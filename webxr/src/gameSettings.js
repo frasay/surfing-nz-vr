@@ -1,33 +1,23 @@
-// Shared settings, locations, sound toggle, comfort options, and live surf/barrel telemetry.
+// Shared settings, Day/Malibu Sunset time-of-day toggle, sound toggle, and surf/barrel telemetry.
 
 export const WAVE_PRESETS = [
-  { name: 'Mellow (1.6m)', scale: 0.72, barrelIntensity: 0.35 },
-  { name: 'Clean Point (2.3m)', scale: 1.05, barrelIntensity: 0.85 },
-  { name: 'Hollow Barrel (3.0m)', scale: 1.35, barrelIntensity: 1.25 },
+  { name: 'Mellow (1.6m)', scale: 0.72, barrelIntensity: 0.0 },
+  { name: 'Clean Point (2.2m)', scale: 1.0, barrelIntensity: 0.0 },
+  { name: 'Green Room (3.0m)', scale: 1.35, barrelIntensity: 1.15 },
 ];
 
-export const LOCATIONS = [
-  {
-    id: 'breakwater',
-    name: 'Breakwater Point (Day)',
-    shortName: 'Breakwater (Day)',
-  },
-  {
-    id: 'lyall_bay',
-    name: 'Lyall Bay, Wellington (Sunset)',
-    shortName: 'Lyall Bay Sunset',
-  },
+export const TIMES_OF_DAY = [
+  { id: 'day', name: 'Daylight', shortName: 'Daylight' },
+  { id: 'sunset', name: 'Malibu Sunset', shortName: 'Malibu Sunset' },
 ];
 
 export class GameSettings {
   constructor() {
-    this.locationIndex = 0; // 0 = Breakwater Point, 1 = Lyall Bay Sunset
-    this.wavePresetIndex = 1; // Clean Point default (barrels nicely!)
+    this.timeOfDayIndex = 0; // 0 = Daylight, 1 = Malibu Sunset
+    this.wavePresetIndex = 1; // Clean Point (2.2m) default; switch to Green Room (3.0m) for barrels!
     // +1.0 = Right-hander (peels to surfer's right, -X when facing shore +Z)
     this.breakDirection = 1.0;
-    // Arm-tilt carving responsiveness
     this.carveSensitivity = 1.0;
-    // 0.0 = Horizon-locked (highest VR comfort)
     this.horizonTiltFactor = 0.0;
     this.hapticsEnabled = true;
     this.soundEnabled = true;
@@ -60,20 +50,24 @@ export class GameSettings {
     for (const fn of this._listeners) fn();
   }
 
-  getLocation() {
-    return LOCATIONS[this.locationIndex];
+  getTimeOfDay() {
+    return TIMES_OF_DAY[this.timeOfDayIndex];
   }
 
-  setLocationById(id) {
-    const idx = LOCATIONS.findIndex((l) => l.id === id);
-    if (idx >= 0 && idx !== this.locationIndex) {
-      this.locationIndex = idx;
+  isSunset() {
+    return this.getTimeOfDay().id === 'sunset';
+  }
+
+  setTimeOfDayById(id) {
+    const idx = TIMES_OF_DAY.findIndex((t) => t.id === id);
+    if (idx >= 0 && idx !== this.timeOfDayIndex) {
+      this.timeOfDayIndex = idx;
       this._emitChange();
     }
   }
 
-  cycleLocation() {
-    this.locationIndex = (this.locationIndex + 1) % LOCATIONS.length;
+  cycleTimeOfDay() {
+    this.timeOfDayIndex = (this.timeOfDayIndex + 1) % TIMES_OF_DAY.length;
     this._emitChange();
   }
 

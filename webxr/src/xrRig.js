@@ -120,7 +120,7 @@ export class XRSupRig {
       if (e.repeat) return;
       if (e.code === 'KeyR' && this.supBoard) this.supBoard.resetToLineup();
       else if (e.code === 'KeyM' && this.boardHud) this.boardHud.toggleMenu();
-      else if (e.code === 'KeyL' && this.settings) this.settings.cycleLocation();
+      else if (e.code === 'KeyL' && this.settings) this.settings.cycleTimeOfDay();
       else if (e.code === 'KeyN' && this.settings) this.settings.toggleSound();
       else if (this.settings) {
         if (e.code === 'Digit1') this.settings.cycleWavePreset();

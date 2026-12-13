@@ -73,14 +73,18 @@ assert.equal(board.isWipedOut, false, 'Wipeout recovery should complete');
 assert.equal(board.isWaitingOutBack, true, 'Wipeout must return surfer out the back waiting for next ride');
 console.log('[PASS] Wipeout -> automatic reset out the back verified');
 
-// 5. Verify hollow barrel generation & in-tube pocket detection
+// 5. Verify barrels ONLY form on 2.9m+ waves (Green Room 3.0m), NOT on Clean Point (2.2m)
+const cleanBarrels = wf.getActiveBarrels(16.0);
+assert.equal(cleanBarrels.length, 0, 'Clean Point (2.2m) must not produce barreling tubes');
+
+settings.cycleWavePreset(); // Switch from Clean Point (2.2m) to Green Room (3.0m)
 const barrels = wf.getActiveBarrels(16.0);
-assert.ok(barrels.length > 0, 'Expected active hollow barrel tubes during set');
+assert.ok(barrels.length > 0, 'Expected active hollow barrel tubes on Green Room (3.0m)');
 const b0 = barrels[0];
 const insideTube = wf.sampleBarrelState(b0.wxPeel - 4.0 * b0.breakDir, b0.zCrest + 2.2, 16.0);
 assert.equal(insideTube.inBarrel, true, 'Expected surfer positioned in pocket to register inside barrel');
 const outsideTube = wf.sampleBarrelState(b0.wxPeel - 35.0 * b0.breakDir, b0.zCrest + 2.2, 16.0);
 assert.equal(outsideTube.inBarrel, false, 'Expected surfer far out on shoulder to be outside barrel');
-console.log(`[PASS] Hollow barrel tube geometry & pocket detection verified (strength=${b0.strength.toFixed(2)})`);
+console.log(`[PASS] 3.0m-only barrel geometry & pocket detection verified (strength=${b0.strength.toFixed(2)})`);
 
 console.log('=== ALL WEBXR PURE SURF PHYSICS TESTS PASSED ===');

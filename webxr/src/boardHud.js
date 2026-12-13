@@ -110,7 +110,7 @@ export class BoardHud {
   activateSelectedOption() {
     if (!this.settings) return;
     switch (this.selectedIndex) {
-      case 0: this.settings.cycleLocation(); break;
+      case 0: this.settings.cycleTimeOfDay(); break;
       case 1: this.settings.cycleWavePreset(); break;
       case 2: this.settings.toggleBreakDirection(); break;
       case 3: this.settings.cycleCarveSensitivity(); break;
@@ -138,14 +138,14 @@ export class BoardHud {
     ctx.textAlign = 'center';
     ctx.fillText('SURFING NZ VR — SETTINGS', 330, 46);
 
-    const locStr = this.settings.getLocation().shortName;
+    const todStr = this.settings.getTimeOfDay().shortName;
     const breakStr = this.settings.breakDirection > 0 ? 'Right-Hander' : 'Left-Hander';
     const carveStr = `${Math.round(this.settings.carveSensitivity * 100)}%`;
     const tiltStr = this.settings.horizonTiltFactor < 0.05 ? 'Locked 0% (Comfort)' : `${Math.round(this.settings.horizonTiltFactor * 100)}%`;
     const soundStr = this.settings.soundEnabled ? 'ON' : 'OFF (Muted)';
 
     const rows = [
-      `Location:       ${locStr}`,
+      `Sky / Time:     ${todStr}`,
       `Wave Size:      ${this.settings.getWavePresetName()}`,
       `Point Break:    ${breakStr}`,
       `Arm Carve Sens: ${carveStr}`,
@@ -172,7 +172,7 @@ export class BoardHud {
     ctx.textAlign = 'center';
     ctx.font = '16px monospace';
     ctx.fillStyle = '#3f3f46';
-    ctx.fillText('Stick: Select | A/X: Change | Keys: L Loc, N Sound', 330, 422);
+    ctx.fillText('Stick: Select | A/X: Change | Keys: L Sky, N Sound', 330, 422);
     this._menuTex.needsUpdate = true;
   }
 
@@ -246,7 +246,7 @@ export class BoardHud {
 
     ctx.font = '15px monospace';
     ctx.fillStyle = '#475569';
-    ctx.fillText(`${this.settings.getLocation().shortName} | Sound: ${this.settings.soundEnabled ? 'ON' : 'OFF'}`, 256, 162);
+    ctx.fillText(`Breakwater (${this.settings.getTimeOfDay().shortName}) | Sound: ${this.settings.soundEnabled ? 'ON' : 'OFF'}`, 256, 162);
     this._hudTex.needsUpdate = true;
   }
 
