@@ -1,4 +1,4 @@
-// Shared settings, Day/Malibu Sunset time-of-day toggle, sound toggle, and surf/barrel telemetry.
+// Shared settings, sound toggle, and surf/barrel telemetry.
 
 export const WAVE_PRESETS = [
   { name: 'Mellow (1.6m)', scale: 0.72, barrelIntensity: 0.0 },
@@ -6,14 +6,8 @@ export const WAVE_PRESETS = [
   { name: 'Green Room (3.0m)', scale: 1.35, barrelIntensity: 1.15 },
 ];
 
-export const TIMES_OF_DAY = [
-  { id: 'day', name: 'Daylight', shortName: 'Daylight' },
-  { id: 'sunset', name: 'Malibu Sunset', shortName: 'Malibu Sunset' },
-];
-
 export class GameSettings {
   constructor() {
-    this.timeOfDayIndex = 0; // 0 = Daylight, 1 = Malibu Sunset
     this.wavePresetIndex = 1; // Clean Point (2.2m) default; switch to Green Room (3.0m) for barrels!
     // +1.0 = Right-hander (peels to surfer's right, -X when facing shore +Z)
     this.breakDirection = 1.0;
@@ -48,27 +42,6 @@ export class GameSettings {
 
   _emitChange() {
     for (const fn of this._listeners) fn();
-  }
-
-  getTimeOfDay() {
-    return TIMES_OF_DAY[this.timeOfDayIndex];
-  }
-
-  isSunset() {
-    return this.getTimeOfDay().id === 'sunset';
-  }
-
-  setTimeOfDayById(id) {
-    const idx = TIMES_OF_DAY.findIndex((t) => t.id === id);
-    if (idx >= 0 && idx !== this.timeOfDayIndex) {
-      this.timeOfDayIndex = idx;
-      this._emitChange();
-    }
-  }
-
-  cycleTimeOfDay() {
-    this.timeOfDayIndex = (this.timeOfDayIndex + 1) % TIMES_OF_DAY.length;
-    this._emitChange();
   }
 
   getWaveHeightScale() {

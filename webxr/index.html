@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Surfing NZ VR — WebXR Coastal Surf</title>
+  <title>Guy Fraser presents Surf Aotearoa VR</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -195,47 +195,26 @@
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
       pointer-events: none;
     }
-    .loc-picker {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 14px;
-    }
-    .loc-btn {
-      flex: 1;
-      background: #f0f5f3;
-      color: #073b4c;
-      font-family: inherit;
-      font-size: 12.5px;
-      font-weight: 700;
-      border: 2px solid #073b4c;
-      border-radius: 8px;
-      padding: 9px 10px;
-      cursor: pointer;
-    }
-    .loc-btn.active {
-      background: #073b4c;
-      color: #fafaf6;
-    }
-    .loc-btn.sunset.active {
-      background: linear-gradient(135deg, #e07a5f, #d96b88);
-      border-color: #9e3d56;
-      color: #fff7ed;
+    .presenter {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #0b6e64;
+      margin-bottom: 4px;
     }
   </style>
 </head>
 <body>
   <div id="overlay">
     <div class="card">
-      <div class="badge">Breakwater Bay · Day & Malibu Sunset · 3.0m Barrels</div>
-      <h1>SURFING NZ VR</h1>
+      <div class="badge">Breakwater Bay · 3.0m Hollow Barrels · WebXR</div>
+      <div class="presenter">Guy Fraser presents</div>
+      <h1>SURF AOTEAROA VR</h1>
       <p class="subtitle">
-        Surf clean point-break walls or step up to 3.0m Green Room barrels at Breakwater Bay in Daylight or Malibu Sunset.
+        Surf clean point-break walls or step up to 3.0m Green Room barrels at Breakwater Bay.
+        Spread your arms in VR — or slide to carve on a tablet or desktop.
       </p>
-
-      <div class="loc-picker">
-        <button id="tod-day" class="loc-btn active">Breakwater Bay (Daylight)</button>
-        <button id="tod-sunset" class="loc-btn sunset">Breakwater Bay (Malibu Sunset)</button>
-      </div>
 
       <div id="vr-status" class="vr-status">Checking WebXR headset support…</div>
 
@@ -249,11 +228,11 @@
         <ul>
           <li><strong>Wave Size & Barrels:</strong> Mellow (1.6m) & Clean Point (2.2m) are open walls; pick <strong>Green Room (3.0m)</strong> in Settings for hollow barrels!</li>
           <li><strong>Carve on the Wave:</strong> Spread your arms wide and tilt your hands left/right against the horizon.</li>
-          <li><strong>A / X:</strong> Out the back · <strong>Left Stick Click:</strong> Settings (Sky, Wave Size, Sound)</li>
+          <li><strong>A / X:</strong> Out the back · <strong>Left Stick Click:</strong> Settings (Wave Size, Break Direction, Sound)</li>
         </ul>
         <div style="margin-top:8px;">
           <strong>Tablet:</strong> Drag bottom bar to carve · Drag screen to look<br/>
-          <strong>Desktop:</strong> <code>A/D</code> carve · <code>L</code> day/sunset · <code>1</code> wave size · <code>N</code> sound · <code>R</code> out back · <code>M</code> menu
+          <strong>Desktop:</strong> <code>A/D</code> carve · <code>1</code> wave size · <code>N</code> sound · <code>R</code> out back · <code>M</code> menu
         </div>
       </div>
     </div>
@@ -261,7 +240,7 @@
 
   <div id="floating-bar">
     <button id="btn-reenter-vr" class="mini-btn" style="display:none;">Enter VR</button>
-    <button id="btn-time" class="mini-btn">Sky: Daylight</button>
+    <button id="btn-wave" class="mini-btn">Wave: Clean Point (2.2m)</button>
     <button id="btn-sound" class="mini-btn">Sound: ON</button>
     <button id="btn-lineup" class="mini-btn">Out Back (R)</button>
     <button id="btn-menu" class="mini-btn">Settings (M)</button>

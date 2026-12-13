@@ -143,19 +143,12 @@ export class CoastalEnvironment {
     this._beaconBeam = null;
 
     const bdir = this.settings ? this.settings.breakDirection : 1.0;
-    const isSunset = this.settings && this.settings.isSunset();
     const rng = mulberry32(4207);
 
-    // Sync shared daylight / Malibu sunset lighting uniforms across all world materials
-    if (isSunset) {
-      inkSharedUniforms.u_sun_dir.value.set(-0.56, 0.22, 0.80).normalize();
-      inkSharedUniforms.u_sunset_mix.value = 0.72;
-      inkSharedUniforms.u_haze_color.value.set(0xf5c4b8);
-    } else {
-      inkSharedUniforms.u_sun_dir.value.set(0.45, 0.72, 0.52).normalize();
-      inkSharedUniforms.u_sunset_mix.value = 0.0;
-      inkSharedUniforms.u_haze_color.value.set(0xe6f2f5);
-    }
+    // Crisp Aotearoa daylight lighting uniforms
+    inkSharedUniforms.u_sun_dir.value.set(0.45, 0.72, 0.52).normalize();
+    inkSharedUniforms.u_sunset_mix.value = 0.0;
+    inkSharedUniforms.u_haze_color.value.set(0xe6f2f5);
 
     // Rich watery gouache + ultra-fine 1.65px stipple + procedural surface detail modes
     const rockVolcanic = createInkMaterial({ washColor: 0x3b4852, lightColor: 0x6b7c87, inkColor: 0x111a20, washOpacity: 0.84, tone: 0.48, detailMode: 'coastal_rock' });
@@ -320,19 +313,6 @@ export class CoastalEnvironment {
     const beach = new THREE.Mesh(new THREE.BoxGeometry(270, 2.2, 28), sandMat);
     beach.position.set(-25 * bdir, -0.3, 122);
     this.worldRoot.add(beach);
-
-    // Weathered timber bay jetty & classic NZ surf bach
-    const jetty = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.45, 24), timberMat);
-    jetty.position.set(-38 * bdir, 1.35, 108);
-    this.worldRoot.add(jetty);
-
-    const bach = new THREE.Mesh(new THREE.BoxGeometry(6.4, 3.6, 4.8), lhWhite);
-    bach.position.set(-38 * bdir, 2.6, 124);
-    this.worldRoot.add(bach);
-    const bachRoof = new THREE.Mesh(new THREE.ConeGeometry(5.0, 2.2, 4), lhRoofRed);
-    bachRoof.position.set(-38 * bdir, 5.4, 124);
-    bachRoof.rotation.y = Math.PI * 0.25;
-    this.worldRoot.add(bachRoof);
 
     // --- 5. Lineup Channel Buoy ---
     this.lineupBuoy = new THREE.Group();
@@ -531,82 +511,169 @@ export class CoastalEnvironment {
     cottage.add(cWin);
   }
 
+  _createAirfoilWingGeo(span, rootChord, tipChord, sweepBack, thickness, camber, sign) {
+    // Lofted 3D cambered airfoil wing segment with rounded leading edge and thin feathered trailing edge
+    const uSegs = 7;  // spanwise segments
+    const vSegs = 12; // cross-section loop segments
+    const positions = [];
+    const indices = [];
+
+    for (let iu = 0; iu <= uSegs; iu++) {
+      const u = iu / uSegs;
+      const x = sign * u * span;
+      const chord = rootChord + (tipChord - rootChord) * u;
+      const leadZ = -chord * 0.34 + sweepBack * u;
+      const thick = thickness * (1.0 - 0.55 * u);
+      const archY = Math.sin(u * Math.PI) * camber;
+
+      for (let iv = 0; iv <= vSegs; iv++) {
+        // Parametric airfoil loop: 0 = trailing edge, 0.5 = leading edge, 1 = trailing edge
+        const t = iv / vSegs;
+        const theta = t * Math.PI * 2.0;
+        const cPos = 0.5 * (1.0 + Math.cos(theta)); // 1 at TE -> 0 at LE -> 1 at TE
+        // Classic NACA-like thickness envelope (thick near 30% chord, razor thin at TE)
+        const halfT = Math.sin(theta) * Math.pow(Math.max(1.0 - cPos * 0.72, 0.04), 0.75) * thick;
+        const camberOffset = Math.sin(cPos * Math.PI) * chord * 0.055;
+        const z = leadZ + cPos * chord;
+        const y = archY + camberOffset + halfT;
+        positions.push(x, y, z);
+      }
+    }
+
+    const ring = vSegs + 1;
+    for (let iu = 0; iu < uSegs; iu++) {
+      for (let iv = 0; iv < vSegs; iv++) {
+        const a = iu * ring + iv;
+        const b = a + 1;
+        const c = (iu + 1) * ring + iv;
+        const d = c + 1;
+        if (sign > 0) {
+          indices.push(a, c, b, b, c, d);
+        } else {
+          indices.push(a, b, c, b, d, c);
+        }
+      }
+    }
+
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geom.setIndex(indices);
+    geom.computeVertexNormals();
+    return geom;
+  }
+
   _buildDetailedKaroroGulls(bdir, whiteMat, darkMat) {
-    const beakYellow = createInkMaterial({ washColor: 0xf0be32, lightColor: 0xffe478, inkColor: 0x6e4206, washOpacity: 0.90, tone: 0.86, dotScale: 2.1, outline: 0.90, hatch: 0.2 });
-    const beakSpotRed = createInkMaterial({ washColor: 0xd92b2b, lightColor: 0xff6254, inkColor: 0x610b0b, washOpacity: 0.92, tone: 0.75, dotScale: 2.0, outline: 0.85, hatch: 0.2 });
-    const mantleSlate = createInkMaterial({ washColor: 0x2a343d, lightColor: 0x4c5d6b, inkColor: 0x0d1217, washOpacity: 0.88, tone: 0.42, dotScale: 2.1, outline: 0.95, hatch: 0.65 });
+    // Soft, clean gouache gull materials with subtle outlines so slim wings never look blocky
+    const gullWhite = createInkMaterial({ washColor: 0xf4f4ee, lightColor: 0xffffff, inkColor: 0x3b4a54, washOpacity: 0.72, tone: 0.94, outline: 0.44, hatch: 0.08 });
+    const gullDark = createInkMaterial({ washColor: 0x222a32, lightColor: 0x455461, inkColor: 0x0b1014, washOpacity: 0.90, tone: 0.36, outline: 0.46, hatch: 0.14 });
+    const mantleSlate = createInkMaterial({ washColor: 0x2f3b45, lightColor: 0x556878, inkColor: 0x10171c, washOpacity: 0.88, tone: 0.44, outline: 0.48, hatch: 0.16 });
+    const beakYellow = createInkMaterial({ washColor: 0xf2c138, lightColor: 0xffe885, inkColor: 0x6e4206, washOpacity: 0.92, tone: 0.88, outline: 0.45, hatch: 0.08 });
+    const beakSpotRed = createInkMaterial({ washColor: 0xd92b2b, lightColor: 0xff6254, inkColor: 0x610b0b, washOpacity: 0.94, tone: 0.76, outline: 0.35, hatch: 0.05 });
+
+    // Shared high-resolution sculpted geometries across all 14 gulls
+    const bodyGeo = new THREE.SphereGeometry(0.22, 20, 14);
+    const saddleGeo = new THREE.SphereGeometry(0.195, 16, 12);
+    const neckGeo = new THREE.CylinderGeometry(0.082, 0.125, 0.25, 14);
+    const headGeo = new THREE.SphereGeometry(0.122, 16, 12);
+    const eyeGeo = new THREE.SphereGeometry(0.021, 10, 8);
+    const beakGeo = new THREE.ConeGeometry(0.040, 0.26, 12);
+    const spotGeo = new THREE.SphereGeometry(0.022, 10, 8);
+
+    // Tapered feather blade geometry for fanned tail & splayed wingtip primaries
+    const featherGeo = new THREE.SphereGeometry(0.5, 12, 8);
+    featherGeo.scale(0.13, 0.022, 0.46);
+
+    // Pre-built smooth cambered airfoil wing segments for left (-1) and right (+1)
+    const wingGeos = {};
+    for (const sign of [-1, 1]) {
+      wingGeos[sign] = {
+        inner: this._createAirfoilWingGeo(0.56, 0.34, 0.29, 0.04, 0.036, 0.022, sign),
+        mid: this._createAirfoilWingGeo(0.48, 0.29, 0.21, 0.09, 0.028, 0.018, sign),
+        outer: this._createAirfoilWingGeo(0.42, 0.21, 0.055, 0.14, 0.020, 0.012, sign),
+        mirror: new THREE.SphereGeometry(0.052, 10, 8),
+      };
+    }
 
     for (let b = 0; b < 14; b++) {
       const bird = new THREE.Group();
 
-      // Streamlined white gull body + distinct dark slate-black Karoro back saddle
-      const body = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), whiteMat);
-      body.scale.set(0.76, 0.64, 2.45);
+      // Streamlined sculpted gull body + smooth Karoro slate back mantle
+      const body = new THREE.Mesh(bodyGeo, gullWhite);
+      body.scale.set(0.74, 0.62, 2.55);
       bird.add(body);
 
-      const saddle = new THREE.Mesh(new THREE.SphereGeometry(0.19, 8, 6), mantleSlate);
-      saddle.scale.set(0.74, 0.35, 1.75);
-      saddle.position.set(0, 0.09, 0.04);
+      const saddle = new THREE.Mesh(saddleGeo, mantleSlate);
+      saddle.scale.set(0.73, 0.34, 1.80);
+      saddle.position.set(0, 0.088, 0.05);
       bird.add(saddle);
 
-      // Curved neck + sculpted head + dark eyes + golden-yellow beak with crimson Karoro spot
-      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.12, 0.22, 8), whiteMat);
+      // Smooth curved neck + rounded head + dark eyes + yellow beak with crimson Karoro spot
+      const neck = new THREE.Mesh(neckGeo, gullWhite);
       neck.rotation.x = Math.PI * 0.36;
-      neck.position.set(0, 0.06, -0.44);
+      neck.position.set(0, 0.06, -0.45);
       bird.add(neck);
 
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.125, 8, 6), whiteMat);
-      head.position.set(0, 0.11, -0.58);
+      const head = new THREE.Mesh(headGeo, gullWhite);
+      head.scale.set(0.95, 0.92, 1.12);
+      head.position.set(0, 0.11, -0.59);
       bird.add(head);
 
-      const eyeGeo = new THREE.SphereGeometry(0.022, 6, 4);
-      const eyeL = new THREE.Mesh(eyeGeo, darkMat);
-      eyeL.position.set(-0.095, 0.13, -0.62);
-      const eyeR = new THREE.Mesh(eyeGeo, darkMat);
-      eyeR.position.set(0.095, 0.13, -0.62);
+      const eyeL = new THREE.Mesh(eyeGeo, gullDark);
+      eyeL.position.set(-0.094, 0.13, -0.63);
+      const eyeR = new THREE.Mesh(eyeGeo, gullDark);
+      eyeR.position.set(0.094, 0.13, -0.63);
       bird.add(eyeL, eyeR);
 
-      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.24, 6), beakYellow);
+      const beak = new THREE.Mesh(beakGeo, beakYellow);
       beak.rotation.x = -Math.PI * 0.5;
-      beak.position.set(0, 0.09, -0.76);
+      beak.position.set(0, 0.09, -0.78);
       bird.add(beak);
 
-      const redSpot = new THREE.Mesh(new THREE.SphereGeometry(0.024, 6, 4), beakSpotRed);
-      redSpot.position.set(0, 0.065, -0.80);
+      const redSpot = new THREE.Mesh(spotGeo, beakSpotRed);
+      redSpot.position.set(0, 0.068, -0.82);
       bird.add(redSpot);
 
-      // 3-feather fanned white tail
-      for (let tf = -1; tf <= 1; tf++) {
-        const feather = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.026, 0.40), whiteMat);
-        feather.position.set(tf * 0.09, 0.02, 0.56);
-        feather.rotation.y = -tf * 0.22;
+      // Graceful 5-feather tapered fanned white tail
+      for (let tf = -2; tf <= 2; tf++) {
+        const feather = new THREE.Mesh(featherGeo, gullWhite);
+        feather.position.set(tf * 0.055, 0.02, 0.62 - Math.abs(tf) * 0.03);
+        feather.rotation.y = -tf * 0.14;
+        feather.scale.set(0.92, 1.0, 1.0 - Math.abs(tf) * 0.08);
         bird.add(feather);
       }
 
-      // 3-segment articulated Karoro wings (dark slate upper + jet-black primaries + white tip mirror)
+      // 3-segment sculpted cambered-airfoil Karoro wings + splayed primary wingtip feathers
       const buildWing = (sign) => {
+        const g = wingGeos[sign];
         const innerPivot = new THREE.Group();
-        innerPivot.position.set(sign * 0.14, 0.06, -0.04);
-        const innerMesh = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.045, 0.30), mantleSlate);
-        innerMesh.position.x = sign * 0.28;
+        innerPivot.position.set(sign * 0.12, 0.055, -0.04);
+        const innerMesh = new THREE.Mesh(g.inner, mantleSlate);
         innerPivot.add(innerMesh);
 
         const midPivot = new THREE.Group();
-        midPivot.position.set(sign * 0.54, 0, 0);
-        const midMesh = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.036, 0.24), mantleSlate);
-        midMesh.position.set(sign * 0.22, 0, 0.03);
-        midMesh.rotation.y = -sign * 0.10;
+        midPivot.position.set(sign * 0.54, 0.005, 0.035);
+        const midMesh = new THREE.Mesh(g.mid, mantleSlate);
         midPivot.add(midMesh);
 
         const outerPivot = new THREE.Group();
-        outerPivot.position.set(sign * 0.44, 0, 0.05);
-        const outerMesh = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.028, 0.17), darkMat);
-        outerMesh.position.set(sign * 0.18, 0, 0.04);
-        outerMesh.rotation.y = -sign * 0.22;
+        outerPivot.position.set(sign * 0.46, 0.0, 0.085);
+        const outerMesh = new THREE.Mesh(g.outer, gullDark);
+        outerPivot.add(outerMesh);
+
+        // 3 delicate splayed primary wingtip feathers for an authentic soaring silhouette
+        for (let pf = 0; pf < 3; pf++) {
+          const tipFeather = new THREE.Mesh(featherGeo, gullDark);
+          tipFeather.scale.set(0.50, 0.70, 0.56 - pf * 0.08);
+          tipFeather.position.set(sign * (0.37 - pf * 0.055), 0.004, 0.13 + pf * 0.038);
+          tipFeather.rotation.y = sign * (Math.PI * 0.42 - pf * 0.18);
+          outerPivot.add(tipFeather);
+        }
+
         // Authentic Karoro white primary mirror spot near wingtip
-        const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.032, 0.10), whiteMat);
-        mirror.position.set(sign * 0.26, 0, 0.06);
-        outerPivot.add(outerMesh, mirror);
+        const mirror = new THREE.Mesh(g.mirror, gullWhite);
+        mirror.scale.set(1.3, 0.32, 0.85);
+        mirror.position.set(sign * 0.25, 0.012, 0.085);
+        outerPivot.add(mirror);
 
         midPivot.add(outerPivot);
         innerPivot.add(midPivot);
@@ -617,7 +684,7 @@ export class CoastalEnvironment {
       const rightW = buildWing(1);
       bird.add(leftW.innerPivot, rightW.innerPivot);
 
-      const scale = 0.85 + (b % 3) * 0.18;
+      const scale = 0.88 + (b % 3) * 0.18;
       bird.scale.setScalar(scale);
       this.worldRoot.add(bird);
 

@@ -350,36 +350,6 @@ export class OceanMesh {
     this._buildMesh();
     this._buildLipSpray();
     this.waveField.bindUniforms(this.uniforms);
-    this.applyTimeOfDayTheme();
-
-    if (this.settings) {
-      this.settings.onChange(() => this.applyTimeOfDayTheme());
-    }
-  }
-
-  applyTimeOfDayTheme() {
-    const isSunset = this.settings && this.settings.isSunset();
-    if (isSunset) {
-      // Soft, dreamy Malibu orange-to-pink sunset palette
-      this.uniforms.u_sun_dir.value.set(-0.56, 0.22, 0.80).normalize();
-      this.uniforms.u_sun_color.value.set(0xffd2a6);
-      this.uniforms.u_deep_color.value.set(0x173759);
-      this.uniforms.u_mid_color.value.set(0x1f6973);
-      this.uniforms.u_jade_color.value.set(0x4bc4ae);
-      this.uniforms.u_sky_reflect_color.value.set(0xf5b8be);
-      this.uniforms.u_haze_color.value.set(0xf5c4b8);
-      this.uniforms.u_sunset_mix.value = 0.72;
-    } else {
-      // Crisp Daylight Aotearoa palette
-      this.uniforms.u_sun_dir.value.set(0.45, 0.72, 0.52).normalize();
-      this.uniforms.u_sun_color.value.set(0xfff8e6);
-      this.uniforms.u_deep_color.value.set(0x0d4568);
-      this.uniforms.u_mid_color.value.set(0x167a80);
-      this.uniforms.u_jade_color.value.set(0x36c2ae);
-      this.uniforms.u_sky_reflect_color.value.set(0xc2e4ed);
-      this.uniforms.u_haze_color.value.set(0xe0eff2);
-      this.uniforms.u_sunset_mix.value = 0.0;
-    }
   }
 
   _buildMesh() {
