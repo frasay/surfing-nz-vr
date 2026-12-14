@@ -135,4 +135,11 @@ const curtainProbe = wf.sampleBarrelState(curtainBx * b0.breakDir, (b0.zCrest - 
 assert.equal(curtainProbe.inCurtain, true, 'Expected foam curtain band ahead of lip to register inCurtain');
 console.log(`[PASS] Trigger stall (${stalledSpeed.toFixed(2)} m/s) / neutral (${neutralSpeed.toFixed(2)} m/s) / trim (${trimmedSpeed.toFixed(2)} m/s) & foam curtain verified`);
 
+// 8. Verify Pipeline (3.8m) preset produces larger, deeper barrels alongside Green Room (3.0m)
+settings.cycleWavePreset(); // Green Room (3.0m) -> Pipeline (3.8m)
+assert.equal(settings.getWavePresetName(), 'Pipeline (3.8m)');
+const pipeBarrels = wf.getActiveBarrels(16.0);
+assert.ok(pipeBarrels.length > 0 && pipeBarrels[0].effHeight > 3.6, `Expected Pipeline effHeight > 3.6m (got ${pipeBarrels[0]?.effHeight.toFixed(2)})`);
+console.log(`[PASS] Pipeline (3.8m) barrel preset verified (effHeight=${pipeBarrels[0].effHeight.toFixed(2)}m, strength=${pipeBarrels[0].strength.toFixed(2)})`);
+
 console.log('=== ALL WEBXR PURE SURF PHYSICS TESTS PASSED ===');

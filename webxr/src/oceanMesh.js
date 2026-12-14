@@ -101,35 +101,24 @@ OceanEval evaluate_ocean_3d(float world_x, float world_z, float t) {
     // Natural slight forward Gerstner pitch on all waves
     dz_total += crest_bell * shoal * life_env * exposure * 0.72 * (wave_amp / 2.2);
 
-    // --- SEAMLESS INTEGRATED 3D CURLING BARREL (Active ONLY on 3.0m Green Room preset!) ---
+    // --- CLEAN CONCAVE BOWL SCOOP (Parametric 3D Green-Room tube handles the overhead arch!) ---
     if (u_barrel_intensity > 0.05) {
-      // Smooth lateral envelope: arches wide in the peeling pocket, tapers cleanly into open shoulder & whitewater
       float tube_lat = smoothstep(-22.0, -4.0, p) * (1.0 - smoothstep(2.5, 10.0, p));
-      float tube_env = tube_lat * shoal * life_env * exposure * u_barrel_intensity;
+      float tube_env = tube_lat * shoal * life_env * exposure * clamp(u_barrel_intensity, 0.0, 1.35);
 
       if (tube_env > 0.01) {
-        // Upper crest ribbon (u from -6.2 on back to +2.0 on upper front) curls forward & over the hollow bowl!
-        float s = smoothstep(-6.2, 0.9, u);
-        float w_curl = exp(-pow((u + 0.9) / 3.4, 2.0));
-        float amp_ratio = clamp(wave_amp / 2.6, 0.4, 1.45);
+        float amp_ratio = clamp(wave_amp / 2.6, 0.4, 1.55);
+        // Subtle crest forward lean where the parametric barrel ribbon emerges seamlessly
+        float crest_lean = exp(-pow((u + 0.4) / 2.6, 2.0)) * 0.95 * tube_env * amp_ratio;
+        // Concave scoop on the lower front face widens the hollow Green Room chamber
+        float bowl_scoop = -0.90 * exp(-pow((u - 3.0) / 2.3, 2.0)) * tube_env * amp_ratio;
 
-        // 1. Pitch the wave crest further forward over the trough to form a deep overhanging tube roof
-        float pitch_z = 5.25 * w_curl * s * tube_env * amp_ratio;
-        // 2. Lift the arching ceiling cleanly overhead so a standing surfer rides comfortably inside the Green Room
-        float arch_y = 1.72 * sin(s * 2.65) * w_curl * tube_env * amp_ratio;
-        // 3. Hook the pitching lip tip distinctly downward toward the crashing flat & falling foam curtain
-        float lip_tip = smoothstep(-0.5, 1.5, u) * exp(-pow((u - 1.25) / 1.55, 2.0));
-        float hook_y = -1.75 * lip_tip * tube_env * amp_ratio;
-        // 4. Scoop the lower front face backward so the hollow chamber stays wide & open underneath
-        float bowl_scoop = -1.05 * exp(-pow((u - 3.2) / 2.2, 2.0)) * tube_env * amp_ratio;
+        dz_total += crest_lean + bowl_scoop;
+        curl_amount = max(curl_amount, exp(-pow((u + 0.2) / 2.5, 2.0)) * tube_env * 0.55);
 
-        dz_total += pitch_z + bowl_scoop;
-        h += arch_y + hook_y;
-        curl_amount = max(curl_amount, w_curl * s * tube_env);
-
-        // Ambient shadow cast onto the concave bowl beneath the overarching curl
-        float in_tube_z = smoothstep(0.2, 1.8, u) * (1.0 - smoothstep(4.2, 7.2, u));
-        barrel_shadow = max(barrel_shadow, tube_env * in_tube_z * 0.90);
+        // Soft ambient shadow cast onto the concave bowl beneath the glowing green tube
+        float in_tube_z = smoothstep(0.2, 1.8, u) * (1.0 - smoothstep(4.5, 7.8, u));
+        barrel_shadow = max(barrel_shadow, tube_env * in_tube_z * 0.65);
       }
     }
 
@@ -315,6 +304,110 @@ void main() {
 }
 `;
 
+// Dedicated Parametric 3D Green-Room Barrel Tube Shader (glowing backlit emerald-jade ceiling!)
+const BARREL_TUBE_VERTEX_SHADER = /* glsl */ `
+varying vec3 v_world_pos;
+varying vec3 v_world_normal;
+varying vec2 v_uv;
+
+void main() {
+  v_uv = uv;
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  v_world_pos = wp.xyz;
+  v_world_normal = normalize(mat3(modelMatrix) * normal);
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}
+`;
+
+const BARREL_TUBE_FRAGMENT_SHADER = /* glsl */ `
+precision highp float;
+
+uniform float u_time;
+uniform vec3 u_sun_dir;
+uniform vec3 u_sun_color;
+uniform vec3 u_mid_color;
+uniform vec3 u_jade_color;
+uniform vec3 u_sky_reflect_color;
+uniform vec3 u_haze_color;
+
+varying vec3 v_world_pos;
+varying vec3 v_world_normal;
+varying vec2 v_uv;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+float value_noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = hash21(i);
+  float b = hash21(i + vec2(1.0, 0.0));
+  float c = hash21(i + vec2(0.0, 1.0));
+  float d = hash21(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+void main() {
+  vec3 N = gl_FrontFacing ? normalize(v_world_normal) : -normalize(v_world_normal);
+  vec3 L = normalize(u_sun_dir);
+  vec3 V = normalize(cameraPosition - v_world_pos);
+  vec3 H = normalize(L + V);
+
+  // Upward-drawn glassy water streaks racing up the face and over the barrel ceiling
+  vec2 streak_uv = vec2(v_uv.x * 16.0, v_uv.y * 5.2 - u_time * 1.45);
+  vec2 ripple_uv = vec2(v_uv.x * 32.0 + u_time * 0.35, v_uv.y * 10.5 - u_time * 1.95);
+  float n_streak = value_noise(streak_uv);
+  float n_rip = value_noise(ripple_uv);
+  float water_pat = n_streak * 0.62 + n_rip * 0.38;
+
+  vec3 N_rip = normalize(N + vec3((n_rip - 0.5) * 0.16, 0.0, (n_streak - 0.5) * 0.16));
+  float ndotl = clamp(dot(N_rip, L), 0.0, 1.0);
+  float fresnel = pow(1.0 - clamp(dot(N_rip, V), 0.0, 1.0), 3.0);
+  float spec = pow(clamp(dot(N_rip, H), 0.0, 1.0), 64.0);
+
+  // Detect looking up at the overhead ceiling from inside the Green Room (works for both Left & Right breaks!)
+  float inside_view = smoothstep(-0.08, 0.32, -V.y);
+
+  // Rich emerald-jade base transitioning to glowing sunlit turquoise overhead
+  vec3 outer_col = mix(u_mid_color, u_jade_color, smoothstep(0.08, 0.72, v_uv.y));
+  vec3 inner_glow = mix(u_jade_color * 1.15, vec3(0.42, 0.96, 0.86), 0.45 + 0.45 * water_pat);
+  vec3 col = mix(outer_col, inner_glow, inside_view * 0.82);
+
+  // Luminous sunlit caustics streaming through the thin upper arch
+  float thin_arch = smoothstep(0.18, 0.62, v_uv.y) * (1.0 - smoothstep(0.85, 1.0, v_uv.y));
+  float caustic = smoothstep(0.56, 0.84, water_pat) * thin_arch;
+  col += vec3(0.28, 0.62, 0.52) * caustic * (0.45 + 0.55 * inside_view);
+
+  col *= (0.82 + 0.30 * ndotl);
+  col = mix(col, u_sky_reflect_color, fresnel * (0.36 - 0.16 * inside_view));
+  col += u_sun_color * spec * 0.65;
+
+  // Delicate frothy lace right along the thin pitching outer lip edge (v_uv.y -> 1.0)
+  float lip_edge = smoothstep(0.76, 0.97, v_uv.y);
+  float lip_lace = smoothstep(0.28, 0.72, lip_edge + (n_rip - 0.5) * 0.35);
+  vec3 foam_col = vec3(0.95, 0.99, 0.99);
+  col = mix(col, foam_col, lip_lace * 0.88);
+
+  // Seamless feathering at crest root (v_uv.y -> 0), open mouth (v_uv.x -> 1), and thin outer lip tip
+  float root_fade = smoothstep(0.0, 0.10, v_uv.y);
+  float tip_fade = 1.0 - smoothstep(0.92, 1.0, v_uv.y) * (1.0 - lip_lace * 0.45);
+  float mouth_fade = 1.0 - smoothstep(0.84, 1.0, v_uv.x);
+  float deep_fade = smoothstep(0.0, 0.08, v_uv.x);
+  float alpha = root_fade * tip_fade * mouth_fade * deep_fade * mix(0.88, 0.76, inside_view);
+
+  float dist = length(v_world_pos.xz - cameraPosition.xz);
+  float haze = smoothstep(115.0, 245.0, dist);
+  col = mix(col, u_haze_color, haze * 0.80);
+
+  if (alpha < 0.02) discard;
+  gl_FragColor = vec4(clamp(col, 0.02, 1.0), alpha);
+}
+`;
+
 export class OceanMesh {
   constructor(waveField, settings) {
     this.waveField = waveField;
@@ -348,6 +441,7 @@ export class OceanMesh {
     };
 
     this._buildMesh();
+    this._buildBarrelRibbons();
     this._buildLipSpray();
     this._buildBarrelCurtain();
     this.waveField.bindUniforms(this.uniforms);
@@ -400,6 +494,143 @@ export class OceanMesh {
     this.group.add(this.mesh);
   }
 
+  _buildBarrelRibbons() {
+    this._ribbonSegAlong = 38;
+    this._ribbonSegArc = 22;
+    this._maxRibbons = 4;
+    this._barrelRibbons = [];
+    this._activeLipTips = []; // Stores outer lip edge points for the separated fine spray curtain
+
+    const tubeMat = new THREE.ShaderMaterial({
+      uniforms: this.uniforms,
+      vertexShader: BARREL_TUBE_VERTEX_SHADER,
+      fragmentShader: BARREL_TUBE_FRAGMENT_SHADER,
+      side: THREE.DoubleSide,
+      transparent: true,
+      depthWrite: false,
+    });
+
+    const cols = this._ribbonSegAlong + 1;
+    const rows = this._ribbonSegArc + 1;
+    const vertCount = cols * rows;
+
+    const uvs = new Float32Array(vertCount * 2);
+    const indices = [];
+    for (let ia = 0; ia < cols; ia++) {
+      const u = ia / this._ribbonSegAlong;
+      for (let ir = 0; ir < rows; ir++) {
+        const v = ir / this._ribbonSegArc;
+        const idx = ia * rows + ir;
+        uvs[idx * 2] = u;
+        uvs[idx * 2 + 1] = v;
+      }
+    }
+    for (let ia = 0; ia < this._ribbonSegAlong; ia++) {
+      for (let ir = 0; ir < this._ribbonSegArc; ir++) {
+        const a = ia * rows + ir;
+        const b = (ia + 1) * rows + ir;
+        const c = (ia + 1) * rows + (ir + 1);
+        const d = ia * rows + (ir + 1);
+        indices.push(a, b, c);
+        indices.push(a, c, d);
+      }
+    }
+
+    for (let r = 0; r < this._maxRibbons; r++) {
+      const geom = new THREE.BufferGeometry();
+      const posArr = new Float32Array(vertCount * 3);
+      geom.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+      geom.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      geom.setIndex(indices);
+      geom.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 300.0);
+
+      const mesh = new THREE.Mesh(geom, tubeMat);
+      mesh.frustumCulled = false;
+      mesh.visible = false;
+      mesh.renderOrder = 2;
+      this.group.add(mesh);
+      this._barrelRibbons.push({ mesh, posArr, geom });
+    }
+  }
+
+  _updateBarrelRibbons(barrels) {
+    this._activeLipTips.length = 0;
+    const cols = this._ribbonSegAlong + 1;
+    const rows = this._ribbonSegArc + 1;
+    const reefOriginX = this.waveField.reefOriginX;
+
+    const smoothstep = (e0, e1, x) => {
+      const u = Math.max(0.0, Math.min(1.0, (x - e0) / (e1 - e0)));
+      return u * u * (3.0 - 2.0 * u);
+    };
+
+    for (let r = 0; r < this._maxRibbons; r++) {
+      const slot = this._barrelRibbons[r];
+      if (!barrels || r >= barrels.length) {
+        slot.mesh.visible = false;
+        continue;
+      }
+      const b = barrels[r];
+      slot.mesh.visible = true;
+
+      const sizeScale = Math.max(0.9, Math.min(1.38, b.effHeight / 3.0));
+      const spanLen = 19.5 * sizeScale;
+      const pStart = 3.2;
+      const strength = Math.min(1.25, b.strength);
+
+      const lipTipsForBarrel = [];
+
+      for (let ia = 0; ia < cols; ia++) {
+        const uAlong = ia / this._ribbonSegAlong;
+        // p from +3.2m (deep pocket) -> -16.3m * sizeScale (wide sunlit exit mouth)
+        const p = pStart - uAlong * spanLen;
+        const bx = b.bxPeel + p;
+        const wx = bx * b.breakDir;
+
+        const wrapOffset = Math.max(-2.5, Math.min(4.0, (bx - reefOriginX) * 0.08));
+        const localZCrest = b.zCrest - wrapOffset;
+        const crestY = this.waveField.sampleHeight(wx, localZCrest);
+
+        // Smooth tube envelope: wide & high in the hollow chamber, tapering open toward the exit mouth
+        const mouthEnv = smoothstep(-spanLen + 1.5, -5.5 * sizeScale, p);
+        const deepEnv = 1.0 - smoothstep(1.8, 5.0, p);
+        const tubeEnv = mouthEnv * deepEnv * Math.min(1.0, strength);
+
+        // Generous elliptical arch so a standing VR surfer has cathedral-like green-room headroom!
+        const rx = (2.85 * sizeScale) * (0.42 + 0.58 * tubeEnv);
+        const ry = (1.28 * sizeScale) * (0.35 + 0.65 * tubeEnv);
+        const thetaMax = 1.05 + 1.48 * tubeEnv; // up to ~145° clean wrap overhead & down outer wall
+        const outerDrop = (2.25 * sizeScale) * tubeEnv;
+
+        for (let ir = 0; ir < rows; ir++) {
+          const s = ir / this._ribbonSegArc;
+          const phi = s * thetaMax;
+
+          // Root (s=0) tucks cleanly into the wave crest; arch rises high overhead & pitches far out in front
+          const zOff = rx * (1.0 - Math.cos(phi));
+          const yOff = ry * Math.sin(phi) - outerDrop * (s * s * s) - 0.14 * (1.0 - s);
+
+          const vx = wx;
+          const vy = Math.max(-0.15, crestY + yOff);
+          const vz = localZCrest + zOff;
+
+          const idx = (ia * rows + ir) * 3;
+          slot.posArr[idx] = vx;
+          slot.posArr[idx + 1] = vy;
+          slot.posArr[idx + 2] = vz;
+
+          if (ir === rows - 1) {
+            lipTipsForBarrel.push({ x: vx, y: vy, z: vz, env: tubeEnv, p });
+          }
+        }
+      }
+
+      slot.geom.attributes.position.needsUpdate = true;
+      slot.geom.computeVertexNormals();
+      this._activeLipTips.push({ tips: lipTipsForBarrel, breakDir: b.breakDir, sizeScale });
+    }
+  }
+
   _buildLipSpray() {
     this._sprayCount = 96;
     const geo = new THREE.IcosahedronGeometry(0.22, 0);
@@ -427,46 +658,39 @@ export class OceanMesh {
   }
 
   _buildBarrelCurtain() {
-    // Chubby gouache-ink white foam puffs forming a continuous parabolic waterfall curtain
-    // from the pitching overhead lip down onto the bottom of the wave face, plus a boiling impact line.
-    this._curtainFallCount = 260;
-    this._curtainBoilCount = 80;
+    // Fine, airy separated spray particle curtain detaching cleanly from the outer pitching tip
+    // of the parametric barrel lip — well out in front of the surfer's headroom!
+    this._curtainFallCount = 340;
+    this._curtainBoilCount = 90;
     this._curtainCount = this._curtainFallCount + this._curtainBoilCount;
 
-    const geo = new THREE.IcosahedronGeometry(0.36, 1);
-    const mat = createInkMaterial({
-      washColor: 0xf2fbf9,
-      lightColor: 0xffffff,
-      inkColor: 0x0e5560,
-      washOpacity: 0.88,
-      tone: 0.98,
-      dotScale: 2.0,
-      outline: 0.42,
-      hatch: 0.0,
+    const geo = new THREE.IcosahedronGeometry(0.11, 0);
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xf4fcfb,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
     });
     this._curtainMesh = new THREE.InstancedMesh(geo, mat, this._curtainCount);
     this._curtainMesh.frustumCulled = false;
+    this._curtainMesh.renderOrder = 3;
 
     this._curtainData = [];
     for (let i = 0; i < this._curtainCount; i++) {
       const isBoil = i >= this._curtainFallCount;
       const idx = isBoil ? (i - this._curtainFallCount) : i;
       const total = isBoil ? this._curtainBoilCount : this._curtainFallCount;
-      // Distribute evenly along the barrel peel span with slight organic jitter
       const baseSpan = (idx + 0.5) / total;
       this._curtainData.push({
         isBoil,
-        pNorm: Math.min(1.0, Math.max(0.0, baseSpan + (Math.random() - 0.5) * 0.035)),
+        uNorm: Math.min(0.95, Math.max(0.03, baseSpan * 0.88 + 0.04 + (Math.random() - 0.5) * 0.03)),
         phase: Math.random(),
-        fallSpeed: isBoil ? (1.35 + Math.random() * 0.65) : (1.10 + Math.random() * 0.48),
-        xJitter: (Math.random() - 0.5) * 0.75,
-        zJitter: (Math.random() - 0.5) * 0.85,
+        fallSpeed: isBoil ? (1.45 + Math.random() * 0.75) : (1.35 + Math.random() * 0.65),
+        xJitter: (Math.random() - 0.5) * 0.65,
+        zJitter: (Math.random() - 0.5) * 0.55,
         yJitter: Math.random(),
-        scaleX: 0.92 + Math.random() * 0.55,
-        scaleY: 0.85 + Math.random() * 0.50,
-        scaleZ: 0.92 + Math.random() * 0.55,
-        rotPhase: Math.random() * Math.PI * 2,
-        rotSpeed: (Math.random() - 0.5) * 2.4,
+        scale: isBoil ? (0.85 + Math.random() * 1.15) : (0.55 + Math.random() * 0.95),
+        streakY: isBoil ? 0.9 : (1.25 + Math.random() * 0.75),
       });
     }
     this._curtainDummy = new THREE.Object3D();
@@ -474,16 +698,14 @@ export class OceanMesh {
   }
 
   _updateBarrelCurtain() {
-    const barrels = this.waveField.getActiveBarrels();
-    if (!barrels || barrels.length === 0) {
+    if (!this._activeLipTips || this._activeLipTips.length === 0) {
       this._curtainMesh.visible = false;
       return;
     }
     this._curtainMesh.visible = true;
 
     const tSim = this.waveField.simTime;
-    const reefOriginX = this.waveField.reefOriginX;
-    const numBarrels = barrels.length;
+    const numBarrels = this._activeLipTips.length;
 
     const smoothstep = (e0, e1, x) => {
       const u = Math.max(0.0, Math.min(1.0, (x - e0) / (e1 - e0)));
@@ -492,22 +714,12 @@ export class OceanMesh {
 
     for (let i = 0; i < this._curtainCount; i++) {
       const d = this._curtainData[i];
-      const b = barrels[i % numBarrels];
-      const strength = Math.min(1.0, b.strength);
+      const bTips = this._activeLipTips[i % numBarrels];
+      const tips = bTips.tips;
+      const tipIdx = Math.min(tips.length - 1, Math.floor(d.uNorm * tips.length));
+      const tip = tips[tipIdx];
 
-      // Lateral position p relative to peel point: +2.6m (deep pocket) -> -13.4m (open tube mouth)
-      const p = 2.6 - d.pNorm * 16.0;
-      const bx = b.bxPeel + p;
-      const wx = bx * b.breakDir;
-
-      const wrapOffset = Math.max(-2.5, Math.min(4.0, (bx - reefOriginX) * 0.08));
-      const localZCrest = b.zCrest - wrapOffset;
-
-      // Matches shader's tube_lat envelope so curtain emerges smoothly out of the pitching lip
-      const tubeLat = smoothstep(-16.0, -4.5, p) * (1.0 - smoothstep(1.8, 6.5, p));
-      const env = tubeLat * strength;
-
-      if (env < 0.06) {
+      if (!tip || tip.env < 0.14) {
         this._curtainDummy.position.set(0, -50, 0);
         this._curtainDummy.scale.setScalar(0.001);
         this._curtainDummy.updateMatrix();
@@ -515,55 +727,38 @@ export class OceanMesh {
         continue;
       }
 
-      // Pitching lip origin in world space (slightly forward of crest, arched overhead)
-      const lipZ = localZCrest + 4.25 * (0.62 + 0.38 * tubeLat);
-      const lipY = Math.max(b.crestY + 0.65 * tubeLat, 2.35);
       const flatY = -0.22;
-
       const t = (d.phase + tSim * d.fallSpeed) % 1.0;
 
       if (!d.isBoil) {
-        // Parabolic waterfall arc from pitching lip down onto the bottom of the wave face
-        const forwardThrow = 2.45 + d.zJitter * 0.65;
-        const px = wx + d.xJitter;
-        const pz = lipZ + forwardThrow * t;
-        const archLift = 0.55;
-        const py = lipY + archLift * t - (lipY - flatY + archLift) * t * t;
+        // Fine spray detaches cleanly forward & down from the outer pitching tip of the parametric lip
+        const detachForward = 0.25 + (1.35 + d.zJitter * 0.55) * t;
+        const px = tip.x + d.xJitter;
+        const pz = tip.z + detachForward;
+        const dropH = Math.max(0.35, tip.y - flatY);
+        const py = tip.y - dropH * (0.25 * t + 0.75 * t * t);
 
-        // Swell into chubby white foam clouds mid-fall, soft fade at lip & splashdown
-        const lifeEnv = smoothstep(0.0, 0.14, t) * (1.0 - smoothstep(0.88, 1.0, t));
-        const chub = (0.58 + 0.72 * t) * lifeEnv * (0.55 + 0.55 * env);
+        const lifeEnv = smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.86, 1.0, t));
+        const sc = d.scale * lifeEnv * (0.55 + 0.45 * tip.env);
 
         this._curtainDummy.position.set(px, py, pz);
-        this._curtainDummy.rotation.set(
-          d.rotPhase + tSim * d.rotSpeed,
-          d.rotPhase * 0.7 + tSim * d.rotSpeed * 0.6,
-          0.0
-        );
+        this._curtainDummy.rotation.set(0, 0, 0);
         this._curtainDummy.scale.set(
-          Math.max(0.001, d.scaleX * chub),
-          Math.max(0.001, d.scaleY * chub),
-          Math.max(0.001, d.scaleZ * chub)
+          Math.max(0.001, sc),
+          Math.max(0.001, sc * d.streakY),
+          Math.max(0.001, sc)
         );
       } else {
-        // Boiling whitewater splashdown line where the raining curtain hits the flats
-        const px = wx + d.xJitter * 1.4;
-        const pz = lipZ + 2.45 + d.zJitter * 0.95 + t * 0.95;
+        // Airy frothy mist rising where the separated spray curtain lands on the flats
+        const px = tip.x + d.xJitter * 1.4;
+        const pz = tip.z + 1.55 + d.zJitter * 0.95 + t * 0.85;
         const bounce = Math.sin(t * Math.PI);
-        const py = flatY + bounce * (0.65 + d.yJitter * 0.65);
-        const chub = (0.45 + 0.95 * bounce) * (0.65 + 0.55 * env);
+        const py = flatY + bounce * (0.45 + d.yJitter * 0.55);
+        const sc = d.scale * (0.35 + 0.85 * bounce) * tip.env;
 
         this._curtainDummy.position.set(px, py, pz);
-        this._curtainDummy.rotation.set(
-          d.rotPhase + tSim * d.rotSpeed * 1.2,
-          d.rotPhase,
-          0.0
-        );
-        this._curtainDummy.scale.set(
-          Math.max(0.001, d.scaleX * chub * 1.15),
-          Math.max(0.001, d.scaleY * chub * 0.92),
-          Math.max(0.001, d.scaleZ * chub * 1.15)
-        );
+        this._curtainDummy.rotation.set(0, 0, 0);
+        this._curtainDummy.scale.setScalar(Math.max(0.001, sc));
       }
 
       this._curtainDummy.updateMatrix();
@@ -579,6 +774,9 @@ export class OceanMesh {
       this.mesh.position.set(gx, 0.0, gz);
     }
 
+    const barrels = this.waveField.getActiveBarrels();
+    this._updateBarrelRibbons(barrels);
+
     const barrelOn = this.settings && this.settings.getBarrelIntensity() > 0.5;
     const peelPts = this.waveField.getActivePeelPoints();
     for (let i = 0; i < this._sprayCount; i++) {
@@ -586,20 +784,20 @@ export class OceanMesh {
       s.life += delta * 1.3;
       if (s.life >= 1.0 && peelPts.length > 0) {
         const pt = peelPts[i % peelPts.length];
-        const spitOut = barrelOn && i % 3 === 0 ? -this.waveField.breakDirection * (3.5 + Math.random() * 3.0) : 0.0;
+        const spitOut = barrelOn && i % 3 === 0 ? -this.waveField.breakDirection * (4.0 + Math.random() * 3.5) : 0.0;
         s.pos.set(
-          pt.x + (Math.random() - 0.5) * 3.6 + spitOut * 0.4,
-          pt.y + 0.30 + Math.random() * 0.5,
-          pt.z + (barrelOn ? 2.4 : 0.9) + (Math.random() - 0.5) * 1.6
+          pt.x + (Math.random() - 0.5) * 3.2 + spitOut * 0.45,
+          pt.y + 0.25 + Math.random() * 0.5,
+          pt.z + (barrelOn ? 3.8 : 0.9) + (Math.random() - 0.5) * 1.4
         );
-        s.vel.set(spitOut + (Math.random() - 0.5) * 2.2, 1.8 + Math.random() * 2.6, 2.2 + Math.random() * 2.4);
+        s.vel.set(spitOut + (Math.random() - 0.5) * 2.0, 1.5 + Math.random() * 2.2, 2.2 + Math.random() * 2.2);
         s.life = 0.0;
       } else {
         s.vel.y -= 7.8 * delta;
         s.pos.addScaledVector(s.vel, delta);
       }
 
-      const scale = peelPts.length > 0 ? Math.sin(Math.min(s.life, 1.0) * Math.PI) * 1.35 : 0.001;
+      const scale = peelPts.length > 0 ? Math.sin(Math.min(s.life, 1.0) * Math.PI) * 1.15 : 0.001;
       this._dummy.position.copy(s.pos);
       this._dummy.scale.setScalar(Math.max(scale, 0.001));
       this._dummy.updateMatrix();

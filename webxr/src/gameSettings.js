@@ -3,7 +3,8 @@
 export const WAVE_PRESETS = [
   { name: 'Mellow (1.6m)', scale: 0.72, barrelIntensity: 0.0 },
   { name: 'Clean Point (2.2m)', scale: 1.0, barrelIntensity: 0.0 },
-  { name: 'Green Room (3.0m)', scale: 1.35, barrelIntensity: 1.15 },
+  { name: 'Green Room (3.0m)', scale: 1.35, barrelIntensity: 1.0 },
+  { name: 'Pipeline (3.8m)', scale: 1.70, barrelIntensity: 1.32 },
 ];
 
 export class GameSettings {
