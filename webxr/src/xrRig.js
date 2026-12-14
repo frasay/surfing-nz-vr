@@ -43,6 +43,7 @@ export class XRSupRig {
     this._rightSource = null;
     this._prevButtons = { a: false, menu: false };
     this._menuStickCooldown = 0.0;
+    this._stallHapticAccum = 0.0;
 
     this._setupXRControllers();
     this._setupDesktopInput();
@@ -192,6 +193,15 @@ export class XRSupRig {
     }
   }
 
+  pulseHandHaptic(handedness, intensity, durationMs) {
+    if (!this.settings || !this.settings.hapticsEnabled) return;
+    const src = handedness === 'left' ? this._leftSource : this._rightSource;
+    const gp = src && src.gamepad;
+    if (gp && gp.hapticActuators && gp.hapticActuators.length > 0) {
+      gp.hapticActuators[0].pulse(clamp(intensity, 0.0, 1.0), durationMs);
+    }
+  }
+
   syncToBoard(delta) {
     if (!this.supBoard) return;
     this.originGroup.position.set(
@@ -277,6 +287,18 @@ export class XRSupRig {
     const lx = lGp && lGp.axes.length >= 4 ? lGp.axes[2] : 0;
     const ly = lGp && lGp.axes.length >= 4 ? lGp.axes[3] : 0;
 
+    // Universal xr-standard analog index triggers (buttons[0]):
+    // Left Trigger = Tail Stall (brake to hold the barrel pocket)
+    // Right Trigger = Front-Foot Trim (tuck & accelerate down the line)
+    const readAnalogTrigger = (gp) => {
+      const btn = gp && gp.buttons && gp.buttons[0];
+      if (!btn) return 0.0;
+      const val = typeof btn.value === 'number' ? btn.value : (btn.pressed ? 1.0 : 0.0);
+      return val > 0.06 ? clamp((val - 0.06) / 0.94, 0.0, 1.0) : 0.0;
+    };
+
+    const trigAlpha = 1.0 - Math.exp(-14.0 * delta);
+
     if (this.boardHud && this.boardHud.menuOpen) {
       this._menuStickCooldown = Math.max(0.0, this._menuStickCooldown - delta);
       if (this._menuStickCooldown <= 0.0) {
@@ -292,16 +314,41 @@ export class XRSupRig {
         }
       }
       this.supBoard.assistYawInput = 0.0;
+      this.supBoard.stallInput = lerp(this.supBoard.stallInput, 0.0, trigAlpha);
+      this.supBoard.trimInput = lerp(this.supBoard.trimInput, 0.0, trigAlpha);
     } else {
       const sx = Math.abs(rx) > Math.abs(lx) ? rx : lx;
       this.supBoard.assistYawInput = Math.abs(sx) > 0.22 ? sx : 0.0;
+
+      const targetStall = readAnalogTrigger(lGp);
+      const targetTrim = readAnalogTrigger(rGp);
+      this.supBoard.stallInput = lerp(this.supBoard.stallInput, targetStall, trigAlpha);
+      this.supBoard.trimInput = lerp(this.supBoard.trimInput, targetTrim, trigAlpha);
+
+      // Gentle haptic drag rumble in the left controller when sinking the tail to stall
+      if (this.supBoard.stallInput > 0.12 && !this.supBoard.isWaitingOutBack && !this.supBoard.isWipedOut) {
+        this._stallHapticAccum += delta;
+        if (this._stallHapticAccum >= 0.085) {
+          this._stallHapticAccum = 0.0;
+          const spdFactor = clamp(this.supBoard.velocity.length() / 10.0, 0.25, 1.0);
+          this.pulseHandHaptic('left', this.supBoard.stallInput * spdFactor * 0.26, 45);
+        }
+      } else {
+        this._stallHapticAccum = 0.0;
+      }
     }
   }
 
   _processDesktopControls(delta) {
     const keyCarve = (this.keys['KeyD'] ? 1 : 0) - (this.keys['KeyA'] ? 1 : 0);
     const targetCarve = clamp(keyCarve + this.touchCarveInput, -1.0, 1.0);
-    this.supBoard.armCarveInput = lerp(this.supBoard.armCarveInput, targetCarve, clamp(delta * 10.0, 0, 1));
+    const targetStall = (this.keys['KeyS'] || this.keys['ArrowDown']) ? 1.0 : 0.0;
+    const targetTrim = (this.keys['KeyW'] || this.keys['ArrowUp']) ? 1.0 : 0.0;
+
+    const smooth = clamp(delta * 10.0, 0, 1);
+    this.supBoard.armCarveInput = lerp(this.supBoard.armCarveInput, targetCarve, smooth);
+    this.supBoard.stallInput = lerp(this.supBoard.stallInput, targetStall, smooth);
+    this.supBoard.trimInput = lerp(this.supBoard.trimInput, targetTrim, smooth);
     this.supBoard.armSpreadFactor = 0.9;
     this.supBoard.assistYawInput = 0.0;
 

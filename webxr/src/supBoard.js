@@ -56,6 +56,9 @@ export class SupBoard {
     // Arm spread factor (0 = tucked in, 1 = wide surfer balance stance)
     this.armSpreadFactor = 0.8;
     this.assistYawInput = 0.0;
+    // Analog trigger speed control: stallInput (0..1 tail brake), trimInput (0..1 front-foot drive)
+    this.stallInput = 0.0;
+    this.trimInput = 0.0;
 
     this.isWaitingOutBack = true;
     this.isRidingWave = false;
@@ -63,12 +66,14 @@ export class SupBoard {
     this.isWipedOut = false;
     this._wipeoutTimer = 0.0;
     this._bayIdleTimer = 0.0;
+    this._curtainCooldown = 0.0;
     this._balance = 1.0;
     this._lastFramePos = new THREE.Vector3();
 
     this.onWaveCaught = null;
     this.onBarrelEntered = null;
     this.onBarrelExited = null;
+    this.onFoamCurtainHit = null;
     this.onWipedOut = null;
     this.onReset = null;
 
@@ -109,11 +114,14 @@ export class SupBoard {
     this.velocity.set(0, 0, 0);
     this.visualPitch = 0.0;
     this.visualRoll = 0.0;
+    this.stallInput = 0.0;
+    this.trimInput = 0.0;
     this.isWaitingOutBack = true;
     this.isRidingWave = false;
     this.isWipedOut = false;
     this._wipeoutTimer = 0.0;
     this._bayIdleTimer = 0.0;
+    this._curtainCooldown = 0.0;
     this._balance = 1.0;
     this._lastFramePos.copy(this.group.position);
     this._applyVisualTransform();
@@ -196,21 +204,32 @@ export class SupBoard {
       }
     }
 
-    // 3. Active Surf Physics: Wave Drop-In + Arms-vs-Horizon Rail Carving
+    // 3. Active Surf Physics: Wave Drop-In + Arms-vs-Horizon Rail Carving + Trigger Stall/Trim
+    const stall = clamp(this.stallInput, 0.0, 1.0);
+    const trim = clamp(this.trimInput, 0.0, 1.0);
+
     const relVel = this.velocity.clone().addScaledVector(waterVel, -0.55);
     const vFwd = relVel.dot(fwd);
     const vLat = relVel.dot(right);
     const speedFwd = this.velocity.dot(fwd);
 
     const accel = new THREE.Vector3();
-    accel.addScaledVector(fwd, pitchSlope * this.gravitySlopeGain);
+    // Stepping back onto the tail (stall) softens gravity/planing pull so you can match barrel speed
+    const stallDriveScale = 1.0 - stall * 0.42;
+    accel.addScaledVector(fwd, pitchSlope * this.gravitySlopeGain * stallDriveScale);
     accel.addScaledVector(right, rollSlope * this.gravitySlopeGain * 0.36);
 
     if (faceEnergy > 0.14 && pitchSlope > 0.02) {
-      const catchBoost = faceEnergy * clamp(pitchSlope * 2.9, 0.22, 1.4) * this.planingBoostGain;
+      const catchBoost = faceEnergy * clamp(pitchSlope * 2.9, 0.22, 1.4) * this.planingBoostGain * stallDriveScale;
       accel.addScaledVector(fwd, catchBoost);
       // Down-the-line pocket energy keeps the surfboard flying smoothly along the clean wall
-      accel.z += faceEnergy * 3.1;
+      accel.z += faceEnergy * 3.1 * stallDriveScale;
+    }
+
+    // Front-foot trim / tuck (Right Trigger): clean down-the-line drive to shoot out a closing barrel
+    if (trim > 0.02 && (faceEnergy > 0.08 || this.isRidingWave)) {
+      const waveSupport = clamp(faceEnergy * 2.2 + 0.35, 0.35, 1.0);
+      accel.addScaledVector(fwd, trim * 4.6 * waveSupport);
     }
 
     if (foam > 0.55) {
@@ -218,8 +237,13 @@ export class SupBoard {
     }
 
     // Hydrodynamic drag & thruster fin directional grip
-    accel.addScaledVector(fwd, -(vFwd * this.forwardDragCoeff + vFwd * Math.abs(vFwd) * 0.020));
-    accel.addScaledVector(right, -(vLat * this.finLateralGrip));
+    // Tail stall sinks the tail into the wave face (higher forward drag + extra fin bite)
+    // Front-foot trim flattens rocker slightly for lower drag
+    const effForwardDrag = this.forwardDragCoeff * (1.0 - trim * 0.26) + stall * 1.45;
+    const effQuadDrag = 0.020 * (1.0 - trim * 0.20) + stall * 0.072;
+    const effFinGrip = this.finLateralGrip * (1.0 + stall * 0.35);
+    accel.addScaledVector(fwd, -(vFwd * effForwardDrag + vFwd * Math.abs(vFwd) * effQuadDrag));
+    accel.addScaledVector(right, -(vLat * effFinGrip));
 
     // Pure Arms-vs-Horizon Carving (NO head lean!)
     const carveSens = this.settings ? this.settings.carveSensitivity : 1.0;
@@ -238,8 +262,9 @@ export class SupBoard {
     this.velocity.addScaledVector(accel, delta);
     this.velocity.y = 0.0;
     const horizSpeed = this.velocity.length();
-    if (horizSpeed > this.maxSurfSpeed) {
-      this.velocity.multiplyScalar(this.maxSurfSpeed / horizSpeed);
+    const effMaxSpeed = this.maxSurfSpeed + trim * 1.6;
+    if (horizSpeed > effMaxSpeed) {
+      this.velocity.multiplyScalar(effMaxSpeed / horizSpeed);
     }
 
     // Breakwater & sea stack rock collision -> physical knock, haptic wipeout & return out the back
@@ -292,10 +317,10 @@ export class SupBoard {
       if (this.settings) this.settings.recordRideFinished();
     }
 
-    // Check if surfer is tucked cleanly inside the hollow 3D curling barrel!
+    // Check if surfer is tucked cleanly inside the hollow 3D curling barrel (or punching through its foam curtain)!
     const barrelInfo = this.isRidingWave && this.waveField.sampleBarrelState
       ? this.waveField.sampleBarrelState(pos.x, pos.z)
-      : { inBarrel: false, barrelDepth: 0.0 };
+      : { inBarrel: false, barrelDepth: 0.0, inCurtain: false };
 
     if (barrelInfo.inBarrel && !this.isInBarrel) {
       this.isInBarrel = true;
@@ -306,6 +331,12 @@ export class SupBoard {
       const tubeDur = this.settings ? this.settings.currentTubeTime : 0.0;
       if (this.settings) this.settings.recordTubeFinished();
       if (tubeDur > 0.35 && this.onBarrelExited) this.onBarrelExited(tubeDur);
+    }
+
+    this._curtainCooldown = Math.max(0.0, this._curtainCooldown - delta);
+    if (barrelInfo.inCurtain && this._curtainCooldown <= 0.0) {
+      this._curtainCooldown = 0.45;
+      if (this.onFoamCurtainHit) this.onFoamCurtainHit();
     }
 
     if (this.isInBarrel && this.settings) {
@@ -335,9 +366,12 @@ export class SupBoard {
 
     const halfL = this.boardLength * 0.45;
     const halfW = this.boardWidth * 0.48;
-    const targetPitch = clamp(Math.atan2(hNose - hTail, 2.0 * halfL), -0.55, 0.55);
+    const speedFactor = clamp(this.velocity.length() / 7.5, 0.15, 1.0);
+    // Tail stall lifts the nose cleanly; front-foot trim flattens it down onto the face
+    const weightShiftPitch = (this.stallInput * 0.16 - this.trimInput * 0.07) * speedFactor;
+    const targetPitch = clamp(Math.atan2(hNose - hTail, 2.0 * halfL) + weightShiftPitch, -0.58, 0.62);
     const targetRollWave = Math.atan2(hLeft - hRight, 2.0 * halfW);
-    const carveBank = -this.armCarveInput * clamp(this.velocity.length() / 7.5, 0.15, 1.0) * 0.36;
+    const carveBank = -this.armCarveInput * speedFactor * 0.36;
     const targetRoll = clamp(targetRollWave + carveBank, -0.62, 0.62);
 
     this.visualPitch = lerp(this.visualPitch, targetPitch, clamp(delta * 10.0, 0, 1));
@@ -533,19 +567,24 @@ export class SupBoard {
 
   _updateWakeSpray(delta) {
     const speed = this.velocity.length();
-    const active = speed > 2.8 && !this.isWipedOut;
+    const stall = clamp(this.stallInput, 0.0, 1.0);
+    const active = speed > 2.4 && !this.isWipedOut;
     for (let i = 0; i < this._wakeCount; i++) {
       const w = this._wakeData[i];
-      w.life += delta * 2.2;
+      w.life += delta * (2.2 + stall * 0.9);
       if (w.life >= 1.0 && active) {
-        w.pos.set((Math.random() - 0.5) * 0.50, 0.02, 0.95 + Math.random() * 0.25);
-        w.vel.set((Math.random() - 0.5) * 1.6, 0.75 + Math.random() * 1.25, 1.3 + speed * 0.30);
+        w.pos.set((Math.random() - 0.5) * (0.50 + stall * 0.35), 0.02, 0.95 + Math.random() * 0.25);
+        w.vel.set(
+          (Math.random() - 0.5) * (1.6 + stall * 1.4),
+          0.75 + Math.random() * 1.25 + stall * 1.35,
+          1.3 + speed * 0.30 + stall * 0.9
+        );
         w.life = 0.0;
       } else {
         w.vel.y -= 6.5 * delta;
         w.pos.addScaledVector(w.vel, delta);
       }
-      const sc = active ? Math.sin(Math.min(w.life, 1.0) * Math.PI) * 1.25 : 0.001;
+      const sc = active ? Math.sin(Math.min(w.life, 1.0) * Math.PI) * (1.25 + stall * 0.85) : 0.001;
       this._dummy.position.copy(w.pos);
       this._dummy.scale.setScalar(Math.max(sc, 0.001));
       this._dummy.updateMatrix();

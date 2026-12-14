@@ -66,6 +66,10 @@ supBoard.onBarrelExited = (tubeDur) => {
     tube_time_s: Number(tubeDur.toFixed(1)),
   });
 };
+supBoard.onFoamCurtainHit = () => {
+  xrRig.pulseBothHaptics(0.32, 85);
+  coastalAudio.triggerSplash(0.45);
+};
 supBoard.onWipedOut = (reason = 'wave') => {
   if (reason === 'rock') {
     boardHud.showToast('HIT THE ROCKS! WIPEOUT — HEADING OUT THE BACK...', 2.0);

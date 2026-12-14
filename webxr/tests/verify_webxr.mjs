@@ -105,4 +105,34 @@ for (let i = 0; i < 140; i++) {
 assert.equal(board.isWaitingOutBack, true, 'Rock wipeout must return surfer out the back');
 console.log('[PASS] Big rock collision -> haptic knock wipeout -> out the back verified');
 
+// 7. Verify Left Trigger tail stall slows the board & Right Trigger trim accelerates it, plus foam curtain detection
+const runSpeedProbe = (stallVal, trimVal) => {
+  wf.simTime = 16.0;
+  board.coastalEnv = null;
+  board.resetToLineup();
+  board.isWaitingOutBack = false;
+  board.isRidingWave = true;
+  // Position on the clean front face of active barrel b0
+  board.position.set(b0.wxPeel - 4.0 * b0.breakDir, 0.0, b0.zCrest + 2.2);
+  board.velocity.copy(board.getForwardXZ().multiplyScalar(8.5));
+  for (let i = 0; i < 45; i++) {
+    board.stallInput = stallVal;
+    board.trimInput = trimVal;
+    board.step(DT);
+  }
+  return board.velocity.length();
+};
+
+const neutralSpeed = runSpeedProbe(0.0, 0.0);
+const stalledSpeed = runSpeedProbe(1.0, 0.0);
+const trimmedSpeed = runSpeedProbe(0.0, 1.0);
+assert.ok(stalledSpeed < neutralSpeed - 2.0, `Full tail stall must shed >2 m/s vs neutral (stall=${stalledSpeed.toFixed(2)}, neutral=${neutralSpeed.toFixed(2)})`);
+assert.ok(trimmedSpeed > neutralSpeed + 1.2, `Front-foot trim must add >1.2 m/s vs neutral (trim=${trimmedSpeed.toFixed(2)}, neutral=${neutralSpeed.toFixed(2)})`);
+
+const curtainBx = b0.bxPeel - 4.0;
+const curtainWrap = Math.max(-2.5, Math.min(4.0, (curtainBx - wf.reefOriginX) * 0.08));
+const curtainProbe = wf.sampleBarrelState(curtainBx * b0.breakDir, (b0.zCrest - curtainWrap) + 5.5, 16.0);
+assert.equal(curtainProbe.inCurtain, true, 'Expected foam curtain band ahead of lip to register inCurtain');
+console.log(`[PASS] Trigger stall (${stalledSpeed.toFixed(2)} m/s) / neutral (${neutralSpeed.toFixed(2)} m/s) / trim (${trimmedSpeed.toFixed(2)} m/s) & foam curtain verified`);
+
 console.log('=== ALL WEBXR PURE SURF PHYSICS TESTS PASSED ===');

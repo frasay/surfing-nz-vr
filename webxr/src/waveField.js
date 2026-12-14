@@ -264,7 +264,8 @@ export class WaveField {
   }
 
   /**
-   * Checks if a world XZ position is tucked inside an active hollow barrel tube.
+   * Checks if a world XZ position is tucked inside an active hollow barrel tube
+   * or surfing through its falling white foam curtain.
    */
   sampleBarrelState(worldX, worldZ, t = this.simTime) {
     const barrels = this.getActiveBarrels(t);
@@ -274,14 +275,20 @@ export class WaveField {
       const p = bx - b.bxPeel;
       const wrapOffset = clamp((bx - this.reefOriginX) * 0.08, -2.5, 4.0);
       const u = worldZ - (b.zCrest - wrapOffset);
-      // Generous sweet-spot pocket under the curling lip:
-      // lateral p in [-11.5m .. +2.0m], front-face u in [0.4m .. 5.2m]
-      if (p >= -11.5 && p <= 2.2 && u >= -0.2 && u <= 5.6 && b.strength > 0.35) {
-        const depth = clamp(1.0 - Math.abs(p + 3.5) / 8.0, 0.2, 1.0) * clamp(b.strength, 0.0, 1.0);
-        return { inBarrel: true, barrelDepth: depth, zCrest: b.zCrest };
+      if (b.strength > 0.35 && p >= -12.5 && p <= 2.4) {
+        const inCurtain = u >= 4.4 && u <= 7.1;
+        // Generous sweet-spot pocket under the curling lip:
+        // lateral p in [-12.5m .. +2.4m], front-face u in [-0.2m .. 6.2m]
+        if (u >= -0.2 && u <= 6.2) {
+          const depth = clamp(1.0 - Math.abs(p + 3.5) / 8.5, 0.2, 1.0) * clamp(b.strength, 0.0, 1.0);
+          return { inBarrel: true, barrelDepth: depth, zCrest: b.zCrest, inCurtain };
+        }
+        if (inCurtain) {
+          return { inBarrel: false, barrelDepth: 0.0, zCrest: b.zCrest, inCurtain: true };
+        }
       }
     }
-    return { inBarrel: false, barrelDepth: 0.0, zCrest: 0.0 };
+    return { inBarrel: false, barrelDepth: 0.0, zCrest: 0.0, inCurtain: false };
   }
 
   getNextWaveEtaAtLineup() {

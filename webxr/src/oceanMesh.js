@@ -104,32 +104,32 @@ OceanEval evaluate_ocean_3d(float world_x, float world_z, float t) {
     // --- SEAMLESS INTEGRATED 3D CURLING BARREL (Active ONLY on 3.0m Green Room preset!) ---
     if (u_barrel_intensity > 0.05) {
       // Smooth lateral envelope: arches wide in the peeling pocket, tapers cleanly into open shoulder & whitewater
-      float tube_lat = smoothstep(-20.0, -4.5, p) * (1.0 - smoothstep(2.0, 9.0, p));
+      float tube_lat = smoothstep(-22.0, -4.0, p) * (1.0 - smoothstep(2.5, 10.0, p));
       float tube_env = tube_lat * shoal * life_env * exposure * u_barrel_intensity;
 
       if (tube_env > 0.01) {
-        // Upper crest ribbon (u from -6.2 on back to +1.8 on upper front) curls forward & over the hollow bowl!
-        float s = smoothstep(-6.2, 0.8, u);
-        float w_curl = exp(-pow((u + 1.0) / 3.3, 2.0));
+        // Upper crest ribbon (u from -6.2 on back to +2.0 on upper front) curls forward & over the hollow bowl!
+        float s = smoothstep(-6.2, 0.9, u);
+        float w_curl = exp(-pow((u + 0.9) / 3.4, 2.0));
         float amp_ratio = clamp(wave_amp / 2.6, 0.4, 1.45);
 
-        // 1. Pitch the wave crest smoothly forward over the trough to form a real overhanging tube roof
-        float pitch_z = 4.35 * w_curl * s * tube_env * amp_ratio;
-        // 2. Lift the arching ceiling cleanly overhead so a standing surfer rides inside the Green Room
-        float arch_y = 1.45 * sin(s * 2.65) * w_curl * tube_env * amp_ratio;
-        // 3. Hook the pitching lip tip gently downward toward the crashing flat
-        float lip_tip = smoothstep(-0.6, 1.4, u) * exp(-pow((u - 1.15) / 1.55, 2.0));
-        float hook_y = -0.95 * lip_tip * tube_env * amp_ratio;
-        // 4. Scoop the lower front face slightly backward so the hollow bowl stays wide & open underneath
-        float bowl_scoop = -0.75 * exp(-pow((u - 3.2) / 2.1, 2.0)) * tube_env * amp_ratio;
+        // 1. Pitch the wave crest further forward over the trough to form a deep overhanging tube roof
+        float pitch_z = 5.25 * w_curl * s * tube_env * amp_ratio;
+        // 2. Lift the arching ceiling cleanly overhead so a standing surfer rides comfortably inside the Green Room
+        float arch_y = 1.72 * sin(s * 2.65) * w_curl * tube_env * amp_ratio;
+        // 3. Hook the pitching lip tip distinctly downward toward the crashing flat & falling foam curtain
+        float lip_tip = smoothstep(-0.5, 1.5, u) * exp(-pow((u - 1.25) / 1.55, 2.0));
+        float hook_y = -1.75 * lip_tip * tube_env * amp_ratio;
+        // 4. Scoop the lower front face backward so the hollow chamber stays wide & open underneath
+        float bowl_scoop = -1.05 * exp(-pow((u - 3.2) / 2.2, 2.0)) * tube_env * amp_ratio;
 
         dz_total += pitch_z + bowl_scoop;
         h += arch_y + hook_y;
         curl_amount = max(curl_amount, w_curl * s * tube_env);
 
         // Ambient shadow cast onto the concave bowl beneath the overarching curl
-        float in_tube_z = smoothstep(0.2, 1.8, u) * (1.0 - smoothstep(3.8, 6.4, u));
-        barrel_shadow = max(barrel_shadow, tube_env * in_tube_z * 0.85);
+        float in_tube_z = smoothstep(0.2, 1.8, u) * (1.0 - smoothstep(4.2, 7.2, u));
+        barrel_shadow = max(barrel_shadow, tube_env * in_tube_z * 0.90);
       }
     }
 
@@ -349,6 +349,7 @@ export class OceanMesh {
 
     this._buildMesh();
     this._buildLipSpray();
+    this._buildBarrelCurtain();
     this.waveField.bindUniforms(this.uniforms);
   }
 
@@ -425,6 +426,152 @@ export class OceanMesh {
     this.group.add(this._sprayMesh);
   }
 
+  _buildBarrelCurtain() {
+    // Chubby gouache-ink white foam puffs forming a continuous parabolic waterfall curtain
+    // from the pitching overhead lip down onto the bottom of the wave face, plus a boiling impact line.
+    this._curtainFallCount = 260;
+    this._curtainBoilCount = 80;
+    this._curtainCount = this._curtainFallCount + this._curtainBoilCount;
+
+    const geo = new THREE.IcosahedronGeometry(0.36, 1);
+    const mat = createInkMaterial({
+      washColor: 0xf2fbf9,
+      lightColor: 0xffffff,
+      inkColor: 0x0e5560,
+      washOpacity: 0.88,
+      tone: 0.98,
+      dotScale: 2.0,
+      outline: 0.42,
+      hatch: 0.0,
+    });
+    this._curtainMesh = new THREE.InstancedMesh(geo, mat, this._curtainCount);
+    this._curtainMesh.frustumCulled = false;
+
+    this._curtainData = [];
+    for (let i = 0; i < this._curtainCount; i++) {
+      const isBoil = i >= this._curtainFallCount;
+      const idx = isBoil ? (i - this._curtainFallCount) : i;
+      const total = isBoil ? this._curtainBoilCount : this._curtainFallCount;
+      // Distribute evenly along the barrel peel span with slight organic jitter
+      const baseSpan = (idx + 0.5) / total;
+      this._curtainData.push({
+        isBoil,
+        pNorm: Math.min(1.0, Math.max(0.0, baseSpan + (Math.random() - 0.5) * 0.035)),
+        phase: Math.random(),
+        fallSpeed: isBoil ? (1.35 + Math.random() * 0.65) : (1.10 + Math.random() * 0.48),
+        xJitter: (Math.random() - 0.5) * 0.75,
+        zJitter: (Math.random() - 0.5) * 0.85,
+        yJitter: Math.random(),
+        scaleX: 0.92 + Math.random() * 0.55,
+        scaleY: 0.85 + Math.random() * 0.50,
+        scaleZ: 0.92 + Math.random() * 0.55,
+        rotPhase: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 2.4,
+      });
+    }
+    this._curtainDummy = new THREE.Object3D();
+    this.group.add(this._curtainMesh);
+  }
+
+  _updateBarrelCurtain() {
+    const barrels = this.waveField.getActiveBarrels();
+    if (!barrels || barrels.length === 0) {
+      this._curtainMesh.visible = false;
+      return;
+    }
+    this._curtainMesh.visible = true;
+
+    const tSim = this.waveField.simTime;
+    const reefOriginX = this.waveField.reefOriginX;
+    const numBarrels = barrels.length;
+
+    const smoothstep = (e0, e1, x) => {
+      const u = Math.max(0.0, Math.min(1.0, (x - e0) / (e1 - e0)));
+      return u * u * (3.0 - 2.0 * u);
+    };
+
+    for (let i = 0; i < this._curtainCount; i++) {
+      const d = this._curtainData[i];
+      const b = barrels[i % numBarrels];
+      const strength = Math.min(1.0, b.strength);
+
+      // Lateral position p relative to peel point: +2.6m (deep pocket) -> -13.4m (open tube mouth)
+      const p = 2.6 - d.pNorm * 16.0;
+      const bx = b.bxPeel + p;
+      const wx = bx * b.breakDir;
+
+      const wrapOffset = Math.max(-2.5, Math.min(4.0, (bx - reefOriginX) * 0.08));
+      const localZCrest = b.zCrest - wrapOffset;
+
+      // Matches shader's tube_lat envelope so curtain emerges smoothly out of the pitching lip
+      const tubeLat = smoothstep(-16.0, -4.5, p) * (1.0 - smoothstep(1.8, 6.5, p));
+      const env = tubeLat * strength;
+
+      if (env < 0.06) {
+        this._curtainDummy.position.set(0, -50, 0);
+        this._curtainDummy.scale.setScalar(0.001);
+        this._curtainDummy.updateMatrix();
+        this._curtainMesh.setMatrixAt(i, this._curtainDummy.matrix);
+        continue;
+      }
+
+      // Pitching lip origin in world space (slightly forward of crest, arched overhead)
+      const lipZ = localZCrest + 4.25 * (0.62 + 0.38 * tubeLat);
+      const lipY = Math.max(b.crestY + 0.65 * tubeLat, 2.35);
+      const flatY = -0.22;
+
+      const t = (d.phase + tSim * d.fallSpeed) % 1.0;
+
+      if (!d.isBoil) {
+        // Parabolic waterfall arc from pitching lip down onto the bottom of the wave face
+        const forwardThrow = 2.45 + d.zJitter * 0.65;
+        const px = wx + d.xJitter;
+        const pz = lipZ + forwardThrow * t;
+        const archLift = 0.55;
+        const py = lipY + archLift * t - (lipY - flatY + archLift) * t * t;
+
+        // Swell into chubby white foam clouds mid-fall, soft fade at lip & splashdown
+        const lifeEnv = smoothstep(0.0, 0.14, t) * (1.0 - smoothstep(0.88, 1.0, t));
+        const chub = (0.58 + 0.72 * t) * lifeEnv * (0.55 + 0.55 * env);
+
+        this._curtainDummy.position.set(px, py, pz);
+        this._curtainDummy.rotation.set(
+          d.rotPhase + tSim * d.rotSpeed,
+          d.rotPhase * 0.7 + tSim * d.rotSpeed * 0.6,
+          0.0
+        );
+        this._curtainDummy.scale.set(
+          Math.max(0.001, d.scaleX * chub),
+          Math.max(0.001, d.scaleY * chub),
+          Math.max(0.001, d.scaleZ * chub)
+        );
+      } else {
+        // Boiling whitewater splashdown line where the raining curtain hits the flats
+        const px = wx + d.xJitter * 1.4;
+        const pz = lipZ + 2.45 + d.zJitter * 0.95 + t * 0.95;
+        const bounce = Math.sin(t * Math.PI);
+        const py = flatY + bounce * (0.65 + d.yJitter * 0.65);
+        const chub = (0.45 + 0.95 * bounce) * (0.65 + 0.55 * env);
+
+        this._curtainDummy.position.set(px, py, pz);
+        this._curtainDummy.rotation.set(
+          d.rotPhase + tSim * d.rotSpeed * 1.2,
+          d.rotPhase,
+          0.0
+        );
+        this._curtainDummy.scale.set(
+          Math.max(0.001, d.scaleX * chub * 1.15),
+          Math.max(0.001, d.scaleY * chub * 0.92),
+          Math.max(0.001, d.scaleZ * chub * 1.15)
+        );
+      }
+
+      this._curtainDummy.updateMatrix();
+      this._curtainMesh.setMatrixAt(i, this._curtainDummy.matrix);
+    }
+    this._curtainMesh.instanceMatrix.needsUpdate = true;
+  }
+
   update(delta, followPos) {
     if (followPos) {
       const gx = Math.round(followPos.x / this.snapStep) * this.snapStep;
@@ -459,5 +606,7 @@ export class OceanMesh {
       this._sprayMesh.setMatrixAt(i, this._dummy.matrix);
     }
     this._sprayMesh.instanceMatrix.needsUpdate = true;
+
+    this._updateBarrelCurtain();
   }
 }

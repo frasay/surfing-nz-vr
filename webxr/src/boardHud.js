@@ -187,13 +187,16 @@ export class BoardHud {
     ctx.stroke();
 
     const kmh = (this.settings.boardSpeedMps * 3.6).toFixed(1);
+    const stallTrimTag = this.supBoard.stallInput > 0.15
+      ? ' [STALL]'
+      : (this.supBoard.trimInput > 0.15 ? ' [TRIM]' : '');
 
     ctx.textAlign = 'center';
     ctx.font = 'bold 26px monospace';
     ctx.fillStyle = this.settings.isInBarrel
       ? '#b52822'
       : (this.settings.rideState === 'RIDING' ? '#0b6e64' : '#073b4c');
-    ctx.fillText(`${this.settings.rideState}   ${kmh} km/h`, 256, 42);
+    ctx.fillText(`${this.settings.rideState}   ${kmh} km/h${stallTrimTag}`, 256, 42);
 
     // Visual Arms-vs-Horizon Carve Bar
     const cx = 256;
