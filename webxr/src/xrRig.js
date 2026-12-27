@@ -122,6 +122,7 @@ export class XRSupRig {
       if (e.code === 'KeyR' && this.supBoard) this.supBoard.resetToLineup();
       else if (e.code === 'KeyM' && this.boardHud) this.boardHud.toggleMenu();
       else if (e.code === 'KeyN' && this.settings) this.settings.toggleSound();
+      else if (e.code === 'KeyL' && this.settings) this.settings.cycleLocation();
       else if (this.settings) {
         if (e.code === 'Digit1') this.settings.cycleWavePreset();
         else if (e.code === 'Digit2') this.settings.toggleBreakDirection();

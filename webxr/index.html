@@ -203,18 +203,58 @@
       color: #0b6e64;
       margin-bottom: 4px;
     }
+    .loc-picker {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .loc-btn {
+      background: #f0f5f3;
+      color: #073b4c;
+      font-family: inherit;
+      font-weight: 700;
+      font-size: 12.5px;
+      border: 2px solid #073b4c;
+      border-radius: 8px;
+      padding: 9px 10px;
+      cursor: pointer;
+      transition: background 0.12s ease, color 0.12s ease;
+    }
+    .loc-btn.active {
+      background: #0b6e64;
+      color: #fafaf6;
+      box-shadow: 3px 3px 0 #073b4c;
+    }
+    .loc-btn span {
+      display: block;
+      font-size: 10.5px;
+      font-weight: 500;
+      opacity: 0.85;
+      margin-top: 2px;
+    }
   </style>
 </head>
 <body>
   <div id="overlay">
     <div class="card">
-      <div class="badge">Breakwater Bay · 3.0m Hollow Barrels · WebXR</div>
+      <div class="badge">Breakwater Bay · SF Outer Reef · WebXR</div>
       <div class="presenter">Guy Fraser presents</div>
       <h1>SURF AOTEAROA VR</h1>
       <p class="subtitle">
-        Surf clean point-break walls or step up to 3.0m Green Room barrels at Breakwater Bay.
-        Spread your arms in VR — or slide to carve on a tablet or desktop.
+        Carve point-break barrels at Breakwater Bay or ride big open Pacific swells offshore from smoggy San Francisco.
       </p>
+
+      <div class="loc-picker" role="group" aria-label="Choose surf location">
+        <button class="loc-btn active" data-location="breakwater">
+          Breakwater Bay (NZ)
+          <span>Lighthouse · Barrels</span>
+        </button>
+        <button class="loc-btn" data-location="sf_reef">
+          SF Outer Reef (CA)
+          <span>Big Open Swell · Matte SF</span>
+        </button>
+      </div>
 
       <div id="vr-status" class="vr-status">Checking WebXR headset support…</div>
 
@@ -226,14 +266,14 @@
       <div class="controls">
         <strong>VR Controls (Any Dual-Controller Headset):</strong>
         <ul>
-          <li><strong>Wave Size & Barrels:</strong> Mellow (1.6m) & Clean Point (2.2m) are open walls; pick <strong>Green Room (3.0m)</strong> or <strong>Pipeline (3.8m)</strong> for glowing overhead barrels!</li>
+          <li><strong>Locations & Waves:</strong> Switch between <strong>Breakwater Bay</strong> & <strong>SF Outer Reef</strong> or wave sizes in Settings (Left Stick Click).</li>
           <li><strong>Carve on the Wave:</strong> Spread your arms wide and tilt your hands left/right against the horizon.</li>
-          <li><strong>Speed Control:</strong> Squeeze <strong>Left Trigger</strong> to tail-stall & hold the barrel · Squeeze <strong>Right Trigger</strong> to trim & accelerate!</li>
-          <li><strong>A / X:</strong> Out the back · <strong>Left Stick Click:</strong> Settings (Wave Size, Break Direction, Sound)</li>
+          <li><strong>Speed Control:</strong> Squeeze <strong>Left Trigger</strong> to tail-stall · Squeeze <strong>Right Trigger</strong> to trim & accelerate!</li>
+          <li><strong>A / X:</strong> Out the back · <strong>Left Stick Click:</strong> Settings (Location, Wave Size, Break, Sound)</li>
         </ul>
         <div style="margin-top:8px;">
           <strong>Tablet:</strong> Drag bottom bar to carve · Drag screen to look<br/>
-          <strong>Desktop:</strong> <code>A/D</code> carve · <code>S/W</code> stall/trim · <code>1</code> wave size · <code>N</code> sound · <code>R</code> out back · <code>M</code> menu
+          <strong>Desktop:</strong> <code>A/D</code> carve · <code>S/W</code> stall/trim · <code>L</code> location · <code>1</code> wave · <code>N</code> sound · <code>R</code> out back · <code>M</code> menu
         </div>
       </div>
     </div>
@@ -241,6 +281,7 @@
 
   <div id="floating-bar">
     <button id="btn-reenter-vr" class="mini-btn" style="display:none;">Enter VR</button>
+    <button id="btn-location" class="mini-btn">Spot: Breakwater Bay</button>
     <button id="btn-wave" class="mini-btn">Wave: Clean Point (2.2m)</button>
     <button id="btn-sound" class="mini-btn">Sound: ON</button>
     <button id="btn-lineup" class="mini-btn">Out Back (R)</button>

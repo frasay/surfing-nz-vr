@@ -14,6 +14,7 @@ uniform vec2 u_reef_origin;
 uniform float u_reef_slope;
 uniform vec2 u_swell_amps;
 uniform float u_barrel_intensity;
+uniform float u_reef_mode;
 
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
@@ -24,13 +25,14 @@ varying float v_barrel_shadow;
 varying float v_curl_amount;
 
 float breakwater_exposure(float world_x, float world_z) {
+  if (u_reef_mode > 0.5) return 1.0;
   float bx = world_x * u_break_dir;
   float behind_tip = smoothstep(-16.0, 4.0, world_z);
   float inside_wall = smoothstep(19.0, 31.0, bx);
   return 1.0 - 0.84 * behind_tip * inside_wall;
 }
 
-// Evaluates full 3D displaced ocean point (seamless curling barrel integrated directly into the ocean mesh!)
+// Evaluates full 3D displaced ocean point
 struct OceanEval {
   vec3 pos;
   float foam;
@@ -41,11 +43,14 @@ struct OceanEval {
 
 OceanEval evaluate_ocean_3d(float world_x, float world_z, float t) {
   float bx = world_x * u_break_dir;
+  bool reef_mode = u_reef_mode > 0.5;
   float exposure = breakwater_exposure(world_x, world_z);
 
-  float ph1 = world_z * 0.145 + bx * 0.025 - t * 1.15;
-  float ph2 = world_z * 0.24 - bx * 0.095 - t * 1.62;
-  float h = (sin(ph1) * u_swell_amps.x + sin(ph2) * u_swell_amps.y) * (0.35 + 0.65 * exposure);
+  float ph1 = world_z * (reef_mode ? 0.105 : 0.145) + bx * 0.025 - t * (reef_mode ? 0.92 : 1.15);
+  float ph2 = world_z * (reef_mode ? 0.185 : 0.24) - bx * 0.085 - t * (reef_mode ? 1.32 : 1.62);
+  float s1 = u_swell_amps.x * (reef_mode ? 1.65 : 1.0);
+  float s2 = u_swell_amps.y * (reef_mode ? 1.45 : 1.0);
+  float h = (sin(ph1) * s1 + sin(ph2) * s2) * (0.35 + 0.65 * exposure);
 
   float dz_total = 0.0;
   float foam = 0.0;
@@ -57,91 +62,134 @@ OceanEval evaluate_ocean_3d(float world_x, float world_z, float t) {
     float age = mod(t - float(i) * u_wave_spacing, u_set_period);
     float z_crest = u_z_spawn + age * u_wave_speed;
 
-    float wrap_offset = clamp((bx - u_reef_origin.x) * 0.08, -2.5, 4.0);
+    float wrap_offset = reef_mode
+      ? clamp((bx - (u_reef_origin.x - 10.0)) * 0.045, -3.2, 3.2)
+      : clamp((bx - u_reef_origin.x) * 0.08, -2.5, 4.0);
     float local_z_crest = z_crest - wrap_offset;
     float u = world_z - local_z_crest;
 
-    if (u < -34.0 || u > 22.0) {
+    if (u < -38.0 || u > 28.0) {
       continue;
     }
 
-    float entry_env = smoothstep(u_z_spawn + 4.0, u_z_spawn + 22.0, z_crest);
+    float entry_env = smoothstep(u_z_spawn + 4.0, u_z_spawn + 24.0, z_crest);
     float exit_env = 1.0 - smoothstep(u_z_fade_out - 24.0, u_z_fade_out, z_crest);
     float life_env = entry_env * exit_env;
     if (life_env <= 0.001) {
       continue;
     }
 
-    float bx_peel = u_reef_origin.x - (z_crest - u_reef_origin.y) / u_reef_slope;
-    float shoal = smoothstep(-26.0, 2.0, z_crest - u_reef_origin.y);
+    if (reef_mode) {
+      float bx_peel = (u_reef_origin.x - 6.0) - (z_crest - u_reef_origin.y) / 0.72;
+      float shoal = smoothstep(-38.0, 14.0, z_crest - u_reef_origin.y);
 
-    float p = bx - bx_peel;
-    float broken = smoothstep(-2.0, 5.5, p) * shoal;
-    float pocket = exp(-pow((p + 3.5) / 10.5, 2.0)) * shoal;
-    float shoulder_env = smoothstep(-72.0, -14.0, p);
+      float p = bx - bx_peel;
+      float crest_spill = smoothstep(-3.0, 8.0, p) * shoal;
+      float pocket = exp(-pow((p + 4.5) / 15.0, 2.0)) * shoal;
+      float shoulder_env = smoothstep(-95.0, -18.0, p);
 
-    float line_amp = mix(0.42, 1.0, shoulder_env);
-    line_amp += 0.16 * pocket;
-    line_amp = mix(line_amp, 0.56, broken);
-    float wave_amp = u_base_height * mix(0.50, 1.0, shoal) * line_amp * life_env * exposure;
+      float line_amp = mix(0.55, 1.0, shoulder_env);
+      line_amp += 0.14 * pocket;
+      line_amp = mix(line_amp, 0.84, crest_spill * 0.65);
+      float wave_amp = u_base_height * mix(0.58, 1.0, shoal) * line_amp * life_env;
 
-    float w_front = mix(7.6, 5.0, shoal);
-    w_front = mix(w_front, 4.4, pocket * 0.75);
-    w_front = mix(w_front, 6.4, broken);
-    float w_back = 12.2;
-    float width = mix(w_back, w_front, smoothstep(-3.0, 3.0, u));
+      float w_front = mix(10.2, 7.2, shoal);
+      w_front = mix(w_front, 6.8, pocket * 0.55);
+      float w_back = 15.5;
+      float width = mix(w_back, w_front, smoothstep(-3.5, 3.5, u));
 
-    float crest_bell = exp(-pow(u / width, 2.0));
-    float trough = -0.22 * shoal * (1.0 - 0.55 * broken) * exp(-pow((u - 1.48 * w_front) / (0.95 * w_front), 2.0));
-    float sharp_boost = 0.14 * pocket * exp(-pow((u - 0.35) / 2.2, 2.0));
+      float crest_bell = exp(-pow(u / width, 2.0));
+      float trough = -0.18 * shoal * exp(-pow((u - 1.55 * w_front) / (1.0 * w_front), 2.0));
+      float peak_lift = 0.08 * pocket * exp(-pow((u - 0.25) / 2.8, 2.0));
 
-    float local_h = wave_amp * (crest_bell + trough + sharp_boost);
-    h += local_h;
+      h += wave_amp * (crest_bell + trough + peak_lift);
+      // Gentle open-ocean rolling swell forward pitch (no tubing/barrelling)
+      dz_total += crest_bell * shoal * life_env * 0.55 * (wave_amp / 2.8);
 
-    // Natural slight forward Gerstner pitch on all waves
-    dz_total += crest_bell * shoal * life_env * exposure * 0.72 * (wave_amp / 2.2);
+      float top_third_band = exp(-pow((u - 0.45) / 1.55, 2.0));
+      float spill_foam = smoothstep(-5.5, 2.5, p) * (1.0 - smoothstep(12.0, 34.0, p)) * top_third_band * shoal * 0.82;
+      float trail_lace = crest_spill * exp(-pow((u - 1.1) / 2.0, 2.0)) * 0.46;
+      foam = max(foam, max(spill_foam, trail_lace) * life_env);
 
-    // --- CLEAN CONCAVE BOWL SCOOP (Parametric 3D Green-Room tube handles the overhead arch!) ---
-    if (u_barrel_intensity > 0.05) {
-      float tube_lat = smoothstep(-22.0, -4.0, p) * (1.0 - smoothstep(2.5, 10.0, p));
-      float tube_env = tube_lat * shoal * life_env * exposure * clamp(u_barrel_intensity, 0.0, 1.35);
+      float on_front_face = smoothstep(-1.0, 1.8, u) * (1.0 - smoothstep(w_front * 1.15, w_front * 1.95, u));
+      float clean_face = (1.0 - crest_spill * 0.14) * on_front_face * shoal * life_env * line_amp;
+      face_energy = max(face_energy, clean_face);
+    } else {
+      float bx_peel = u_reef_origin.x - (z_crest - u_reef_origin.y) / u_reef_slope;
+      float shoal = smoothstep(-26.0, 2.0, z_crest - u_reef_origin.y);
 
-      if (tube_env > 0.01) {
-        float amp_ratio = clamp(wave_amp / 2.6, 0.4, 1.55);
-        // Subtle crest forward lean where the parametric barrel ribbon emerges seamlessly
-        float crest_lean = exp(-pow((u + 0.4) / 2.6, 2.0)) * 0.95 * tube_env * amp_ratio;
-        // Concave scoop on the lower front face widens the hollow Green Room chamber
-        float bowl_scoop = -0.90 * exp(-pow((u - 3.0) / 2.3, 2.0)) * tube_env * amp_ratio;
+      float p = bx - bx_peel;
+      float broken = smoothstep(-2.0, 5.5, p) * shoal;
+      float pocket = exp(-pow((p + 3.5) / 10.5, 2.0)) * shoal;
+      float shoulder_env = smoothstep(-72.0, -14.0, p);
 
-        dz_total += crest_lean + bowl_scoop;
-        curl_amount = max(curl_amount, exp(-pow((u + 0.2) / 2.5, 2.0)) * tube_env * 0.55);
+      float line_amp = mix(0.42, 1.0, shoulder_env);
+      line_amp += 0.16 * pocket;
+      line_amp = mix(line_amp, 0.56, broken);
+      float wave_amp = u_base_height * mix(0.50, 1.0, shoal) * line_amp * life_env * exposure;
 
-        // Soft ambient shadow cast onto the concave bowl beneath the glowing green tube
-        float in_tube_z = smoothstep(0.2, 1.8, u) * (1.0 - smoothstep(4.5, 7.8, u));
-        barrel_shadow = max(barrel_shadow, tube_env * in_tube_z * 0.65);
+      float w_front = mix(7.6, 5.0, shoal);
+      w_front = mix(w_front, 4.4, pocket * 0.75);
+      w_front = mix(w_front, 6.4, broken);
+      float w_back = 12.2;
+      float width = mix(w_back, w_front, smoothstep(-3.0, 3.0, u));
+
+      float crest_bell = exp(-pow(u / width, 2.0));
+      float trough = -0.22 * shoal * (1.0 - 0.55 * broken) * exp(-pow((u - 1.48 * w_front) / (0.95 * w_front), 2.0));
+      float sharp_boost = 0.14 * pocket * exp(-pow((u - 0.35) / 2.2, 2.0));
+
+      float local_h = wave_amp * (crest_bell + trough + sharp_boost);
+      h += local_h;
+
+      // Natural slight forward Gerstner pitch on all waves
+      dz_total += crest_bell * shoal * life_env * exposure * 0.72 * (wave_amp / 2.2);
+
+      // --- CLEAN CONCAVE BOWL SCOOP (Parametric 3D Green-Room tube handles the overhead arch!) ---
+      if (u_barrel_intensity > 0.05) {
+        float tube_lat = smoothstep(-22.0, -4.0, p) * (1.0 - smoothstep(2.5, 10.0, p));
+        float tube_env = tube_lat * shoal * life_env * exposure * clamp(u_barrel_intensity, 0.0, 1.35);
+
+        if (tube_env > 0.01) {
+          float amp_ratio = clamp(wave_amp / 2.6, 0.4, 1.55);
+          // Subtle crest forward lean where the parametric barrel ribbon emerges seamlessly
+          float crest_lean = exp(-pow((u + 0.4) / 2.6, 2.0)) * 0.95 * tube_env * amp_ratio;
+          // Concave scoop on the lower front face widens the hollow Green Room chamber
+          float bowl_scoop = -0.90 * exp(-pow((u - 3.0) / 2.3, 2.0)) * tube_env * amp_ratio;
+
+          dz_total += crest_lean + bowl_scoop;
+          curl_amount = max(curl_amount, exp(-pow((u + 0.2) / 2.5, 2.0)) * tube_env * 0.55);
+
+          // Soft ambient shadow cast onto the concave bowl beneath the glowing green tube
+          float in_tube_z = smoothstep(0.2, 1.8, u) * (1.0 - smoothstep(4.5, 7.8, u));
+          barrel_shadow = max(barrel_shadow, tube_env * in_tube_z * 0.65);
+        }
       }
+
+      float lip_band = exp(-pow((u - 0.45) / 2.4, 2.0));
+      float bore_band = exp(-pow((u - 1.6) / 4.8, 2.0));
+      float lip_foam = smoothstep(-4.8, 0.8, p) * (1.0 - smoothstep(4.5, 16.0, p)) * lip_band * shoal;
+      float bore_foam = broken * bore_band * 0.92;
+      foam = max(foam, (lip_foam * 1.15 + bore_foam) * life_env * exposure);
+
+      float on_front_face = smoothstep(-1.0, 1.8, u) * (1.0 - smoothstep(w_front * 1.15, w_front * 1.95, u));
+      float clean_face = (1.0 - broken * 0.65) * on_front_face * shoal * life_env * exposure * line_amp;
+      face_energy = max(face_energy, clean_face);
     }
-
-    float lip_band = exp(-pow((u - 0.45) / 2.4, 2.0));
-    float bore_band = exp(-pow((u - 1.6) / 4.8, 2.0));
-    float lip_foam = smoothstep(-4.8, 0.8, p) * (1.0 - smoothstep(4.5, 16.0, p)) * lip_band * shoal;
-    float bore_foam = broken * bore_band * 0.92;
-    foam = max(foam, (lip_foam * 1.15 + bore_foam) * life_env * exposure);
-
-    float on_front_face = smoothstep(-1.0, 1.8, u) * (1.0 - smoothstep(w_front * 1.15, w_front * 1.95, u));
-    float clean_face = (1.0 - broken * 0.65) * on_front_face * shoal * life_env * exposure * line_amp;
-    face_energy = max(face_energy, clean_face);
   }
 
-  float rock_surge = 0.0;
-  for (int j = 0; j < 4; j++) {
-    float age_r = mod(t - float(j) * u_wave_spacing, u_set_period);
-    float zc_r = u_z_spawn + age_r * u_wave_speed;
-    rock_surge = max(rock_surge, exp(-pow((world_z - zc_r) / 6.8, 2.0)));
+  if (!reef_mode) {
+    float rock_surge = 0.0;
+    for (int j = 0; j < 4; j++) {
+      float age_r = mod(t - float(j) * u_wave_spacing, u_set_period);
+      float zc_r = u_z_spawn + age_r * u_wave_speed;
+      rock_surge = max(rock_surge, exp(-pow((world_z - zc_r) / 6.8, 2.0)));
+    }
+    float rock_edge = exp(-pow((bx - 24.5) / 3.8, 2.0)) * smoothstep(-18.0, -5.0, world_z);
+    float dynamic_rock_foam = rock_edge * (0.28 + 0.72 * rock_surge) * (0.78 + 0.22 * sin(t * 2.4 + world_z * 0.25));
+    foam = clamp(max(foam, dynamic_rock_foam), 0.0, 1.0);
+  } else {
+    foam = clamp(foam, 0.0, 1.0);
   }
-  float rock_edge = exp(-pow((bx - 24.5) / 3.8, 2.0)) * smoothstep(-18.0, -5.0, world_z);
-  float dynamic_rock_foam = rock_edge * (0.28 + 0.72 * rock_surge) * (0.78 + 0.22 * sin(t * 2.4 + world_z * 0.25));
-  foam = clamp(max(foam, dynamic_rock_foam), 0.0, 1.0);
 
   OceanEval out_eval;
   out_eval.pos = vec3(world_x, h, world_z + dz_total);
@@ -430,6 +478,7 @@ export class OceanMesh {
       u_reef_slope: { value: 0.90 },
       u_swell_amps: { value: new THREE.Vector2(0.20, 0.11) },
       u_barrel_intensity: { value: 0.0 },
+      u_reef_mode: { value: 0.0 },
       u_sun_dir: { value: new THREE.Vector3(0.45, 0.72, 0.52).normalize() },
       u_sun_color: { value: new THREE.Color(0xfff8e6) },
       u_deep_color: { value: new THREE.Color(0x0d4568) },
@@ -445,6 +494,36 @@ export class OceanMesh {
     this._buildLipSpray();
     this._buildBarrelCurtain();
     this.waveField.bindUniforms(this.uniforms);
+    this.syncPalette();
+
+    if (this.settings) {
+      this.settings.onChange(() => this.syncPalette());
+    }
+  }
+
+  syncPalette() {
+    const isReef = Boolean(this.settings && this.settings.isOuterReef && this.settings.isOuterReef());
+    if (isReef) {
+      // Moody Northern California Pacific swell + warm golden-smog horizon haze matching sf-matte.jpg
+      this.uniforms.u_sun_dir.value.set(0.55, 0.36, 0.75).normalize();
+      this.uniforms.u_sun_color.value.set(0xffebd0);
+      this.uniforms.u_deep_color.value.set(0x0d2e42);
+      this.uniforms.u_mid_color.value.set(0x1c5966);
+      this.uniforms.u_jade_color.value.set(0x35968e);
+      this.uniforms.u_sky_reflect_color.value.set(0xdcc9b4);
+      this.uniforms.u_haze_color.value.set(0xd9ccb8);
+      this.uniforms.u_sunset_mix.value = 0.28;
+    } else {
+      // Crisp Aotearoa daylight Breakwater Bay palette
+      this.uniforms.u_sun_dir.value.set(0.45, 0.72, 0.52).normalize();
+      this.uniforms.u_sun_color.value.set(0xfff8e6);
+      this.uniforms.u_deep_color.value.set(0x0d4568);
+      this.uniforms.u_mid_color.value.set(0x167a80);
+      this.uniforms.u_jade_color.value.set(0x36c2ae);
+      this.uniforms.u_sky_reflect_color.value.set(0xc2e4ed);
+      this.uniforms.u_haze_color.value.set(0xe0eff2);
+      this.uniforms.u_sunset_mix.value = 0.0;
+    }
   }
 
   _buildMesh() {

@@ -54,8 +54,13 @@ export class WaveField {
     return this.settings ? this.settings.breakDirection : 1.0;
   }
 
+  get isOuterReef() {
+    return Boolean(this.settings && this.settings.isOuterReef && this.settings.isOuterReef());
+  }
+
   get heightScale() {
-    return this.settings ? this.settings.getWaveHeightScale() : 1.0;
+    const base = this.settings ? this.settings.getWaveHeightScale() : 1.0;
+    return this.isOuterReef ? base * 1.28 : base;
   }
 
   bindUniforms(uniforms) {
@@ -79,6 +84,9 @@ export class WaveField {
     if (this._uniforms.u_barrel_intensity) {
       this._uniforms.u_barrel_intensity.value = this.settings ? this.settings.getBarrelIntensity() : 0.0;
     }
+    if (this._uniforms.u_reef_mode) {
+      this._uniforms.u_reef_mode.value = this.isOuterReef ? 1.0 : 0.0;
+    }
   }
 
   step(delta) {
@@ -92,6 +100,7 @@ export class WaveField {
   }
 
   breakwaterExposure(worldX, worldZ) {
+    if (this.isOuterReef) return 1.0;
     const bx = worldX * this.breakDirection;
     const behindTip = smoothstep(-16.0, 4.0, worldZ);
     const insideWall = smoothstep(19.0, 31.0, bx);
@@ -99,17 +108,20 @@ export class WaveField {
   }
 
   /**
-   * Returns { height, foam, faceEnergy } matching evaluate_ocean() in GLSL.
+   * Returns { height, foam, faceEnergy } matching evaluate_ocean_3d() in GLSL.
    */
   evaluateRaw(worldX, worldZ, t = this.simTime) {
     const bdir = this.breakDirection;
     const bx = worldX * bdir;
+    const reefMode = this.isOuterReef;
     const exposure = this.breakwaterExposure(worldX, worldZ);
     const effHeight = this.baseWaveHeight * this.heightScale;
 
-    const ph1 = worldZ * 0.145 + bx * 0.025 - t * 1.15;
-    const ph2 = worldZ * 0.24 - bx * 0.095 - t * 1.62;
-    let h = (Math.sin(ph1) * this.swellAmp1 + Math.sin(ph2) * this.swellAmp2) * (0.35 + 0.65 * exposure);
+    const ph1 = worldZ * (reefMode ? 0.105 : 0.145) + bx * 0.025 - t * (reefMode ? 0.92 : 1.15);
+    const ph2 = worldZ * (reefMode ? 0.185 : 0.24) - bx * 0.085 - t * (reefMode ? 1.32 : 1.62);
+    const s1 = this.swellAmp1 * (reefMode ? 1.65 : 1.0);
+    const s2 = this.swellAmp2 * (reefMode ? 1.45 : 1.0);
+    let h = (Math.sin(ph1) * s1 + Math.sin(ph2) * s2) * (0.35 + 0.65 * exposure);
 
     let foam = 0.0;
     let faceEnergy = 0.0;
@@ -118,63 +130,110 @@ export class WaveField {
       const age = posMod(t - i * this.waveSpacing, this.setPeriod);
       const zCrest = this.zSpawn + age * this.waveSpeed;
 
-      const wrapOffset = clamp((bx - this.reefOriginX) * 0.08, -2.5, 4.0);
+      const wrapOffset = reefMode
+        ? clamp((bx - (this.reefOriginX - 10.0)) * 0.045, -3.2, 3.2)
+        : clamp((bx - this.reefOriginX) * 0.08, -2.5, 4.0);
       const localZCrest = zCrest - wrapOffset;
       const u = worldZ - localZCrest;
 
-      if (u < -34.0 || u > 22.0) continue;
+      if (u < -38.0 || u > 28.0) continue;
 
-      const entryEnv = smoothstep(this.zSpawn + 4.0, this.zSpawn + 22.0, zCrest);
+      const entryEnv = smoothstep(this.zSpawn + 4.0, this.zSpawn + 24.0, zCrest);
       const exitEnv = 1.0 - smoothstep(this.zFadeOut - 24.0, this.zFadeOut, zCrest);
       const lifeEnv = entryEnv * exitEnv;
       if (lifeEnv <= 0.001) continue;
 
-      const bxPeel = this.reefOriginX - (zCrest - this.reefOriginZ) / this.reefSlope;
-      const shoal = smoothstep(-26.0, 2.0, zCrest - this.reefOriginZ);
+      if (reefMode) {
+        // SF Outer Reef: broad Pacific groundswell slowly forming over an outer reef/sandbar
+        // Peels light spilling foam along the top ~1/3 while >= 2/3 of the open face stays glassy & rideable!
+        const bxPeel = (this.reefOriginX - 6.0) - (zCrest - this.reefOriginZ) / 0.72;
+        const shoal = smoothstep(-38.0, 14.0, zCrest - this.reefOriginZ);
 
-      const p = bx - bxPeel;
-      const broken = smoothstep(-2.0, 5.5, p) * shoal;
-      const pocket = Math.exp(-Math.pow((p + 3.5) / 10.5, 2.0)) * shoal;
-      const shoulderEnv = smoothstep(-72.0, -14.0, p);
+        const p = bx - bxPeel;
+        const crestSpill = smoothstep(-3.0, 8.0, p) * shoal;
+        const pocket = Math.exp(-Math.pow((p + 4.5) / 15.0, 2.0)) * shoal;
+        const shoulderEnv = smoothstep(-95.0, -18.0, p);
 
-      let lineAmp = lerp(0.42, 1.0, shoulderEnv);
-      lineAmp += 0.16 * pocket;
-      lineAmp = lerp(lineAmp, 0.56, broken);
-      const waveAmp = effHeight * lerp(0.50, 1.0, shoal) * lineAmp * lifeEnv * exposure;
+        let lineAmp = lerp(0.55, 1.0, shoulderEnv);
+        lineAmp += 0.14 * pocket;
+        // Retain tall, sweeping open wall even behind the peeling peak
+        lineAmp = lerp(lineAmp, 0.84, crestSpill * 0.65);
+        const waveAmp = effHeight * lerp(0.58, 1.0, shoal) * lineAmp * lifeEnv;
 
-      let wFront = lerp(7.6, 5.0, shoal);
-      wFront = lerp(wFront, 4.4, pocket * 0.75);
-      wFront = lerp(wFront, 6.4, broken);
-      const wBack = 12.2;
-      const width = lerp(wBack, wFront, smoothstep(-3.0, 3.0, u));
+        // Broad, sweeping open-ocean front face (7.0-10.2m) so >= 2/3 is always clean & rideable
+        let wFront = lerp(10.2, 7.2, shoal);
+        wFront = lerp(wFront, 6.8, pocket * 0.55);
+        const wBack = 15.5;
+        const width = lerp(wBack, wFront, smoothstep(-3.5, 3.5, u));
 
-      const crestBell = Math.exp(-Math.pow(u / width, 2.0));
-      const trough = -0.22 * shoal * (1.0 - 0.55 * broken) *
-        Math.exp(-Math.pow((u - 1.48 * wFront) / (0.95 * wFront), 2.0));
-      const sharpBoost = 0.14 * pocket * Math.exp(-Math.pow((u - 0.35) / 2.2, 2.0));
+        const crestBell = Math.exp(-Math.pow(u / width, 2.0));
+        const trough = -0.18 * shoal * Math.exp(-Math.pow((u - 1.55 * wFront) / (1.0 * wFront), 2.0));
+        const peakLift = 0.08 * pocket * Math.exp(-Math.pow((u - 0.25) / 2.8, 2.0));
 
-      h += waveAmp * (crestBell + trough + sharpBoost);
+        h += waveAmp * (crestBell + trough + peakLift);
 
-      const lipBand = Math.exp(-Math.pow((u - 0.45) / 2.4, 2.0));
-      const boreBand = Math.exp(-Math.pow((u - 1.6) / 4.8, 2.0));
-      const lipFoam = smoothstep(-4.8, 0.8, p) * (1.0 - smoothstep(4.5, 16.0, p)) * lipBand * shoal;
-      const boreFoam = broken * boreBand * 0.92;
-      foam = Math.max(foam, (lipFoam * 1.15 + boreFoam) * lifeEnv * exposure);
+        // Light spilling foam strictly along the upper ~1/3 of the crest (u in [-1.2 .. +2.1]);
+        // lower 2/3 of the face (u from +2.2 to +10.0) stays completely clean green Pacific wall!
+        const topThirdBand = Math.exp(-Math.pow((u - 0.45) / 1.55, 2.0));
+        const spillFoam = smoothstep(-5.5, 2.5, p) * (1.0 - smoothstep(12.0, 34.0, p)) * topThirdBand * shoal * 0.82;
+        const trailLace = crestSpill * Math.exp(-Math.pow((u - 1.1) / 2.0, 2.0)) * 0.46;
+        foam = Math.max(foam, Math.max(spillFoam, trailLace) * lifeEnv);
 
-      const onFrontFace = smoothstep(-1.0, 1.8, u) * (1.0 - smoothstep(wFront * 1.15, wFront * 1.95, u));
-      const cleanFace = (1.0 - broken * 0.65) * onFrontFace * shoal * lifeEnv * exposure * lineAmp;
-      faceEnergy = Math.max(faceEnergy, cleanFace);
+        const onFrontFace = smoothstep(-1.0, 1.8, u) * (1.0 - smoothstep(wFront * 1.15, wFront * 1.95, u));
+        const cleanFace = (1.0 - crestSpill * 0.14) * onFrontFace * shoal * lifeEnv * lineAmp;
+        faceEnergy = Math.max(faceEnergy, cleanFace);
+      } else {
+        const bxPeel = this.reefOriginX - (zCrest - this.reefOriginZ) / this.reefSlope;
+        const shoal = smoothstep(-26.0, 2.0, zCrest - this.reefOriginZ);
+
+        const p = bx - bxPeel;
+        const broken = smoothstep(-2.0, 5.5, p) * shoal;
+        const pocket = Math.exp(-Math.pow((p + 3.5) / 10.5, 2.0)) * shoal;
+        const shoulderEnv = smoothstep(-72.0, -14.0, p);
+
+        let lineAmp = lerp(0.42, 1.0, shoulderEnv);
+        lineAmp += 0.16 * pocket;
+        lineAmp = lerp(lineAmp, 0.56, broken);
+        const waveAmp = effHeight * lerp(0.50, 1.0, shoal) * lineAmp * lifeEnv * exposure;
+
+        let wFront = lerp(7.6, 5.0, shoal);
+        wFront = lerp(wFront, 4.4, pocket * 0.75);
+        wFront = lerp(wFront, 6.4, broken);
+        const wBack = 12.2;
+        const width = lerp(wBack, wFront, smoothstep(-3.0, 3.0, u));
+
+        const crestBell = Math.exp(-Math.pow(u / width, 2.0));
+        const trough = -0.22 * shoal * (1.0 - 0.55 * broken) *
+          Math.exp(-Math.pow((u - 1.48 * wFront) / (0.95 * wFront), 2.0));
+        const sharpBoost = 0.14 * pocket * Math.exp(-Math.pow((u - 0.35) / 2.2, 2.0));
+
+        h += waveAmp * (crestBell + trough + sharpBoost);
+
+        const lipBand = Math.exp(-Math.pow((u - 0.45) / 2.4, 2.0));
+        const boreBand = Math.exp(-Math.pow((u - 1.6) / 4.8, 2.0));
+        const lipFoam = smoothstep(-4.8, 0.8, p) * (1.0 - smoothstep(4.5, 16.0, p)) * lipBand * shoal;
+        const boreFoam = broken * boreBand * 0.92;
+        foam = Math.max(foam, (lipFoam * 1.15 + boreFoam) * lifeEnv * exposure);
+
+        const onFrontFace = smoothstep(-1.0, 1.8, u) * (1.0 - smoothstep(wFront * 1.15, wFront * 1.95, u));
+        const cleanFace = (1.0 - broken * 0.65) * onFrontFace * shoal * lifeEnv * exposure * lineAmp;
+        faceEnergy = Math.max(faceEnergy, cleanFace);
+      }
     }
 
-    let rockSurge = 0.0;
-    for (let j = 0; j < NUM_SET_WAVES; j++) {
-      const age = posMod(t - j * this.waveSpacing, this.setPeriod);
-      const zCrest = this.zSpawn + age * this.waveSpeed;
-      rockSurge = Math.max(rockSurge, Math.exp(-Math.pow((worldZ - zCrest) / 6.8, 2.0)));
+    if (!reefMode) {
+      let rockSurge = 0.0;
+      for (let j = 0; j < NUM_SET_WAVES; j++) {
+        const age = posMod(t - j * this.waveSpacing, this.setPeriod);
+        const zCrest = this.zSpawn + age * this.waveSpeed;
+        rockSurge = Math.max(rockSurge, Math.exp(-Math.pow((worldZ - zCrest) / 6.8, 2.0)));
+      }
+      const rockEdge = Math.exp(-Math.pow((bx - 24.5) / 3.8, 2.0)) * smoothstep(-18.0, -5.0, worldZ);
+      const dynamicRockFoam = rockEdge * (0.28 + 0.72 * rockSurge) * (0.78 + 0.22 * Math.sin(t * 2.4 + worldZ * 0.25));
+      foam = clamp(Math.max(foam, dynamicRockFoam), 0.0, 1.0);
+    } else {
+      foam = clamp(foam, 0.0, 1.0);
     }
-    const rockEdge = Math.exp(-Math.pow((bx - 24.5) / 3.8, 2.0)) * smoothstep(-18.0, -5.0, worldZ);
-    const dynamicRockFoam = rockEdge * (0.28 + 0.72 * rockSurge) * (0.78 + 0.22 * Math.sin(t * 2.4 + worldZ * 0.25));
-    foam = clamp(Math.max(foam, dynamicRockFoam), 0.0, 1.0);
 
     return { height: h, foam, faceEnergy: clamp(faceEnergy, 0.0, 1.0) };
   }
@@ -210,11 +269,14 @@ export class WaveField {
 
   getActivePeelPoints(t = this.simTime) {
     const pts = [];
+    const reefMode = this.isOuterReef;
     for (let i = 0; i < NUM_SET_WAVES; i++) {
       const age = posMod(t - i * this.waveSpacing, this.setPeriod);
       const zCrest = this.zSpawn + age * this.waveSpeed;
       if (zCrest < this.reefOriginZ - 6.0 || zCrest > this.zFadeOut - 10.0) continue;
-      const bxPeel = this.reefOriginX - (zCrest - this.reefOriginZ) / this.reefSlope;
+      const bxPeel = reefMode
+        ? (this.reefOriginX - 6.0) - (zCrest - this.reefOriginZ) / 0.72
+        : this.reefOriginX - (zCrest - this.reefOriginZ) / this.reefSlope;
       const wx = bxPeel * this.breakDirection;
       const wy = this.sampleHeight(wx, zCrest, t);
       pts.push(new THREE.Vector3(wx, wy, zCrest));
@@ -305,6 +367,12 @@ export class WaveField {
   }
 
   getLineupSpawnPosition() {
+    if (this.isOuterReef) {
+      const wx = (this.reefOriginX - 10.0) * this.breakDirection;
+      const wz = this.reefOriginZ - 4.0;
+      const wy = this.sampleHeight(wx, wz, this.simTime);
+      return new THREE.Vector3(wx, wy, wz);
+    }
     const wx = (this.reefOriginX - 5.0) * this.breakDirection;
     const wz = this.reefOriginZ + 0.5;
     const wy = this.sampleHeight(wx, wz, this.simTime);

@@ -43,13 +43,16 @@ scene.add(xrRig.originGroup);
 
 // Wire feedback hooks
 supBoard.onWaveCaught = () => {
-  const msg = settings.getBarrelIntensity() > 0.25
-    ? 'DROP-IN! CARVE HIGH INTO THE BARREL ->'
-    : 'DROP-IN! CARVE THE CLEAN WALL ->';
+  const msg = settings.isOuterReef()
+    ? 'BIG REEF SWELL! CARVE THE OPEN WALL ->'
+    : (settings.getBarrelIntensity() > 0.25
+      ? 'DROP-IN! CARVE HIGH INTO THE BARREL ->'
+      : 'DROP-IN! CARVE THE CLEAN WALL ->');
   boardHud.showToast(msg, 2.4);
   xrRig.pulseBothHaptics(0.42, 90);
   coastalAudio.triggerSplash(0.75);
   trackEvent('wave_caught', {
+    location: settings.getLocationId(),
     wave_preset: settings.getWavePresetName(),
     break_direction: settings.breakDirection > 0 ? 'right' : 'left',
     vr_active: settings.isVrActive,
@@ -86,7 +89,10 @@ supBoard.onWipedOut = (reason = 'wave') => {
   });
 };
 supBoard.onReset = () => {
-  boardHud.showToast('OUT THE BACK — NEXT SET INCOMING', 2.0);
+  const msg = settings.isOuterReef()
+    ? 'OUT THE BACK — BIG PACIFIC SWELL FORMING'
+    : 'OUT THE BACK — NEXT SET INCOMING';
+  boardHud.showToast(msg, 2.0);
 };
 
 boardHud.showToast('SPREAD ARMS — TILT HANDS VS HORIZON TO CARVE', 4.0);
@@ -98,10 +104,12 @@ const btnEnterVr = document.getElementById('btn-enter-vr');
 const btnDesktop = document.getElementById('btn-desktop');
 const floatingBar = document.getElementById('floating-bar');
 const btnReenterVr = document.getElementById('btn-reenter-vr');
+const btnLocation = document.getElementById('btn-location');
 const btnWave = document.getElementById('btn-wave');
 const btnSound = document.getElementById('btn-sound');
 const btnLineup = document.getElementById('btn-lineup');
 const btnMenu = document.getElementById('btn-menu');
+const locBtns = document.querySelectorAll('[data-location]');
 const touchControls = document.getElementById('touch-controls');
 const carvePad = document.getElementById('carve-pad');
 const carveKnob = document.getElementById('carve-knob');
@@ -111,12 +119,20 @@ function syncUIWithSettings() {
   coastalAudio.setEnabled(settings.soundEnabled);
   if (btnSound) btnSound.textContent = settings.soundEnabled ? 'Sound: ON' : 'Sound: OFF';
   if (btnWave) btnWave.textContent = `Wave: ${settings.getWavePresetName()}`;
+  if (btnLocation) btnLocation.textContent = `Spot: ${settings.getLocation().shortName}`;
+  locBtns.forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.location === settings.getLocationId());
+  });
 }
 settings.onChange(syncUIWithSettings);
 syncUIWithSettings();
 
+if (btnLocation) btnLocation.addEventListener('click', () => settings.cycleLocation());
 if (btnWave) btnWave.addEventListener('click', () => settings.cycleWavePreset());
 if (btnSound) btnSound.addEventListener('click', () => settings.toggleSound());
+locBtns.forEach((btn) => {
+  btn.addEventListener('click', () => settings.setLocationById(btn.dataset.location));
+});
 
 function updateCarveFromClientX(clientX) {
   if (!carvePad || !carveKnob) return;

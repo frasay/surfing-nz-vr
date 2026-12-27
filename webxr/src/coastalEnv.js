@@ -34,6 +34,8 @@ export class CoastalEnvironment {
     this.lineupBuoy = null;
     this._birds = [];
     this._beaconBeam = null;
+    this._skySmogUniform = { value: 0.0 };
+    this._sfMatteTex = null;
 
     this._buildSkyAndLights();
     this.rebuildGeometry();
@@ -52,6 +54,7 @@ export class CoastalEnvironment {
         u_time: inkSharedUniforms.u_time,
         u_sun_dir: inkSharedUniforms.u_sun_dir,
         u_sunset_mix: inkSharedUniforms.u_sunset_mix,
+        u_smog_mix: this._skySmogUniform,
       },
       vertexShader: /* glsl */ `
         varying vec3 v_dir;
@@ -65,6 +68,7 @@ export class CoastalEnvironment {
         uniform float u_time;
         uniform vec3 u_sun_dir;
         uniform float u_sunset_mix;
+        uniform float u_smog_mix;
         varying vec3 v_dir;
 
         float hash21(vec2 p) {
@@ -94,16 +98,24 @@ export class CoastalEnvironment {
           vec3 day_col = mix(day_horiz, day_mid, smoothstep(0.0, 0.28, up));
           day_col = mix(day_col, day_zenith, smoothstep(0.22, 0.88, up));
 
-          // Soft Malibu Sunset sky (warm peach-orange horizon -> flamingo rose-pink -> pastel lavender-blue)
+          // Soft Malibu Sunset sky
           vec3 sun_zenith = vec3(0.42, 0.48, 0.68);
           vec3 sun_mid = vec3(0.94, 0.62, 0.68);
           vec3 sun_horiz = vec3(0.98, 0.72, 0.50);
           vec3 sunset_col = mix(sun_horiz, sun_mid, smoothstep(0.0, 0.34, up));
           sunset_col = mix(sunset_col, sun_zenith, smoothstep(0.28, 0.88, up));
 
-          vec3 col = mix(day_col, sunset_col, u_sunset_mix);
+          // Hazy golden-smog San Francisco Pacific marine sky (matches sf-matte.jpg!)
+          vec3 sf_zenith = vec3(0.56, 0.65, 0.73);
+          vec3 sf_mid = vec3(0.84, 0.82, 0.77);
+          vec3 sf_horiz = vec3(0.87, 0.80, 0.71);
+          vec3 sf_col = mix(sf_horiz, sf_mid, smoothstep(0.0, 0.26, up));
+          sf_col = mix(sf_col, sf_zenith, smoothstep(0.24, 0.82, up));
 
-          // Painterly drifting coastal clouds (soft peach-pink lit at Malibu sunset)
+          vec3 col = mix(day_col, sunset_col, u_sunset_mix);
+          col = mix(col, sf_col, u_smog_mix);
+
+          // Painterly drifting coastal clouds (softer & hazier in SF marine layer)
           vec2 cloud_uv = d.xz / (max(d.y, 0.07) + 0.16) * 1.35 + vec2(u_time * 0.011, 0.0);
           float c1 = vnoise(cloud_uv);
           float c2 = vnoise(cloud_uv * 2.5 + vec2(4.1, 1.7));
@@ -111,15 +123,15 @@ export class CoastalEnvironment {
           float cloud_body = smoothstep(0.48, 0.74, c_val) * smoothstep(0.03, 0.22, d.y);
           float cloud_under = smoothstep(0.43, 0.50, c_val) * (1.0 - smoothstep(0.50, 0.58, c_val)) * smoothstep(0.04, 0.22, d.y);
 
-          vec3 cloud_lit = mix(vec3(0.985, 0.985, 0.965), vec3(1.0, 0.86, 0.74), u_sunset_mix);
+          vec3 cloud_lit = mix(vec3(0.985, 0.985, 0.965), vec3(1.0, 0.86, 0.74), max(u_sunset_mix, u_smog_mix * 0.55));
           vec3 cloud_shd = mix(vec3(0.54, 0.68, 0.76), vec3(0.70, 0.50, 0.62), u_sunset_mix);
-          col = mix(col, cloud_lit, cloud_body * 0.86);
-          col = mix(col, cloud_shd, cloud_under * 0.38);
+          col = mix(col, cloud_lit, cloud_body * (0.86 - 0.42 * u_smog_mix));
+          col = mix(col, cloud_shd, cloud_under * (0.38 - 0.22 * u_smog_mix));
 
-          // Gentle glowing sun disc & warm Malibu atmospheric bloom
+          // Gentle glowing sun disc & warm atmospheric bloom
           float sun_dot = max(dot(d, normalize(u_sun_dir)), 0.0);
-          float sun_bloom = pow(sun_dot, 12.0) * (0.26 + 0.22 * u_sunset_mix) + pow(sun_dot, 140.0) * 0.95;
-          vec3 bloom_col = mix(vec3(1.0, 0.985, 0.92), vec3(1.0, 0.90, 0.74), u_sunset_mix);
+          float sun_bloom = pow(sun_dot, 10.0) * (0.26 + 0.22 * u_sunset_mix + 0.18 * u_smog_mix) + pow(sun_dot, 120.0) * 0.85;
+          vec3 bloom_col = mix(vec3(1.0, 0.985, 0.92), vec3(1.0, 0.90, 0.74), max(u_sunset_mix, u_smog_mix * 0.8));
           col = mix(col, bloom_col, clamp(sun_bloom, 0.0, 1.0));
 
           gl_FragColor = vec4(clamp(col, 0.04, 1.0), 1.0);
@@ -139,13 +151,21 @@ export class CoastalEnvironment {
       this.worldRoot.remove(this.worldRoot.children[0]);
     }
     this.rockColliders = [];
+    this.lineupBuoy = null;
     this._birds = [];
     this._beaconBeam = null;
 
     const bdir = this.settings ? this.settings.breakDirection : 1.0;
+
+    if (this.settings && this.settings.isOuterReef && this.settings.isOuterReef()) {
+      this._buildSFOuterReef(bdir);
+      return;
+    }
+
     const rng = mulberry32(4207);
 
     // Crisp Aotearoa daylight lighting uniforms
+    this._skySmogUniform.value = 0.0;
     inkSharedUniforms.u_sun_dir.value.set(0.45, 0.72, 0.52).normalize();
     inkSharedUniforms.u_sunset_mix.value = 0.0;
     inkSharedUniforms.u_haze_color.value.set(0xe6f2f5);
@@ -709,6 +729,121 @@ export class CoastalEnvironment {
         phase: b * 0.92,
         clockwise: b % 2 === 0 ? 1 : -1,
       });
+    }
+  }
+
+  _buildSFOuterReef(bdir) {
+    // Warm golden-smog San Francisco Pacific marine atmosphere
+    this._skySmogUniform.value = 1.0;
+    inkSharedUniforms.u_sun_dir.value.set(0.55, 0.36, 0.75).normalize();
+    inkSharedUniforms.u_sunset_mix.value = 0.25;
+    inkSharedUniforms.u_haze_color.value.set(0xd9ccb8);
+
+    // Classic Hollywood matte-painting horizon cyclorama (distant smoggy San Francisco, Golden Gate & Ocean Beach)
+    if (!this._sfMatteTex) {
+      const loader = new THREE.TextureLoader();
+      this._sfMatteTex = loader.load('./sf-matte.jpg');
+      this._sfMatteTex.colorSpace = THREE.SRGBColorSpace;
+      this._sfMatteTex.wrapS = THREE.ClampToEdgeWrapping;
+      this._sfMatteTex.wrapT = THREE.ClampToEdgeWrapping;
+      this._sfMatteTex.minFilter = THREE.LinearFilter;
+      this._sfMatteTex.magFilter = THREE.LinearFilter;
+    }
+
+    const thetaLength = Math.PI * 0.96; // ~173° sweeping eastern horizon backdrop
+    const thetaStart = -thetaLength * 0.5;
+    const matteGeo = new THREE.CylinderGeometry(315, 315, 146, 64, 1, true, thetaStart, thetaLength);
+    const matteMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        u_map: { value: this._sfMatteTex },
+        u_time: inkSharedUniforms.u_time,
+        u_haze_color: { value: new THREE.Color(0xd9ccb8) },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 v_uv;
+        void main() {
+          v_uv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        precision highp float;
+        uniform sampler2D u_map;
+        uniform float u_time;
+        uniform vec3 u_haze_color;
+        varying vec2 v_uv;
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+        float vnoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+            mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
+        }
+
+        void main() {
+          // Flip U horizontally when viewing inside of CylinderGeometry so Marin/Golden Gate sits North (left)
+          // and Ocean Beach bluffs sit South (right) when looking East (+Z) toward San Francisco!
+          vec2 uv = vec2(1.0 - v_uv.x, v_uv.y);
+          vec3 tex = texture2D(u_map, uv).rgb;
+
+          // Subtle living coastal marine-layer fog drifting slowly across the Golden Gate & shoreline
+          float fog_band = smoothstep(0.16, 0.27, uv.y) * (1.0 - smoothstep(0.30, 0.44, uv.y));
+          float wisp = vnoise(vec2(uv.x * 7.5 + u_time * 0.012, uv.y * 10.0)) * 0.65
+                     + vnoise(vec2(uv.x * 16.0 - u_time * 0.008, uv.y * 22.0)) * 0.35;
+          float fog_amt = smoothstep(0.42, 0.78, wisp) * fog_band * 0.34;
+          vec3 col = mix(tex, u_haze_color * 1.04, fog_amt);
+
+          // Seamless 4-edge atmospheric feathering into the Pacific horizon & smoggy sky dome
+          float edge_x = smoothstep(0.0, 0.13, v_uv.x) * (1.0 - smoothstep(0.87, 1.0, v_uv.x));
+          float edge_bot = smoothstep(0.04, 0.21, v_uv.y);
+          float edge_top = 1.0 - smoothstep(0.68, 0.96, v_uv.y);
+          float alpha = edge_x * edge_bot * edge_top;
+
+          if (alpha < 0.005) discard;
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+
+    const matteMesh = new THREE.Mesh(matteGeo, matteMat);
+    matteMesh.position.set(0, 33, 0);
+    matteMesh.frustumCulled = false;
+    this.worldRoot.add(matteMesh);
+
+    // Weathered offshore Pacific outer-reef channel buoy bobbing on the big swell for 3D scale
+    const buoyRed = createInkMaterial({ washColor: 0xb8382e, lightColor: 0xe66a5c, inkColor: 0x4a120d, washOpacity: 0.88, tone: 0.65 });
+    const buoyIron = createInkMaterial({ washColor: 0x3a434a, lightColor: 0x677580, inkColor: 0x101417, washOpacity: 0.88, tone: 0.40 });
+    const buoyYellow = createInkMaterial({ washColor: 0xd9a838, lightColor: 0xf7d572, inkColor: 0x5c420e, washOpacity: 0.88, tone: 0.82 });
+
+    const buoy = new THREE.Group();
+    const hull = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 0.95, 1.25, 12), buoyRed);
+    hull.position.y = 0.25;
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.58, 2.35, 8), buoyIron);
+    tower.position.y = 1.85;
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 8), buoyYellow);
+    beacon.position.y = 3.15;
+    buoy.add(hull, tower, beacon);
+    buoy.position.set(24.0 * bdir, 0.0, -14.0);
+    this.worldRoot.add(buoy);
+    this.lineupBuoy = buoy;
+
+    // Soaring Pacific coastal gulls gliding wide over the big outer-reef swell
+    this._buildSeabirds(bdir);
+    for (const b of this._birds) {
+      b.radius *= 1.45;
+      b.altitude += 2.5;
     }
   }
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const MENU_ITEMS = 6;
+const MENU_ITEMS = 7;
 
 /**
  * Diegetic 3D board-nose HUD with real-time Arms-vs-Horizon Balance Bar,
@@ -110,12 +110,13 @@ export class BoardHud {
   activateSelectedOption() {
     if (!this.settings) return;
     switch (this.selectedIndex) {
-      case 0: this.settings.cycleWavePreset(); break;
-      case 1: this.settings.toggleBreakDirection(); break;
-      case 2: this.settings.cycleCarveSensitivity(); break;
-      case 3: this.settings.cycleHorizonTilt(); break;
-      case 4: this.settings.toggleSound(); break;
-      case 5: this.toggleMenu(); break;
+      case 0: this.settings.cycleLocation(); break;
+      case 1: this.settings.cycleWavePreset(); break;
+      case 2: this.settings.toggleBreakDirection(); break;
+      case 3: this.settings.cycleCarveSensitivity(); break;
+      case 4: this.settings.cycleHorizonTilt(); break;
+      case 5: this.settings.toggleSound(); break;
+      case 6: this.toggleMenu(); break;
     }
     this._redrawMenu();
   }
@@ -133,16 +134,18 @@ export class BoardHud {
     ctx.stroke();
 
     ctx.fillStyle = '#073b4c';
-    ctx.font = 'bold 26px monospace';
+    ctx.font = 'bold 24px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('SURF AOTEAROA VR — SETTINGS', 330, 46);
+    ctx.fillText('SURF AOTEAROA VR — SETTINGS', 330, 42);
 
+    const locStr = this.settings.getLocationName();
     const breakStr = this.settings.breakDirection > 0 ? 'Right-Hander' : 'Left-Hander';
     const carveStr = `${Math.round(this.settings.carveSensitivity * 100)}%`;
     const tiltStr = this.settings.horizonTiltFactor < 0.05 ? 'Locked 0% (Comfort)' : `${Math.round(this.settings.horizonTiltFactor * 100)}%`;
     const soundStr = this.settings.soundEnabled ? 'ON' : 'OFF (Muted)';
 
     const rows = [
+      `Location:       ${locStr}`,
       `Wave Size:      ${this.settings.getWavePresetName()}`,
       `Point Break:    ${breakStr}`,
       `Arm Carve Sens: ${carveStr}`,
@@ -152,12 +155,12 @@ export class BoardHud {
     ];
 
     ctx.textAlign = 'left';
-    ctx.font = 'bold 21px monospace';
+    ctx.font = 'bold 20px monospace';
     rows.forEach((row, idx) => {
-      const y = 98 + idx * 45;
+      const y = 86 + idx * 40;
       if (idx === this.selectedIndex) {
         ctx.fillStyle = '#073b4c';
-        ctx.fillRect(34, y - 25, 592, 35);
+        ctx.fillRect(34, y - 24, 592, 33);
         ctx.fillStyle = '#f8fafc';
         ctx.fillText(`> ${row}`, 48, y);
       } else {
@@ -167,9 +170,9 @@ export class BoardHud {
     });
 
     ctx.textAlign = 'center';
-    ctx.font = '16px monospace';
+    ctx.font = '15px monospace';
     ctx.fillStyle = '#3f3f46';
-    ctx.fillText('Stick: Select | A/X: Change | Keys: 1 Wave, N Sound', 330, 382);
+    ctx.fillText('Stick: Select | A/X: Change | Keys: L Spot, 1 Wave, N Sound', 330, 384);
     this._menuTex.needsUpdate = true;
   }
 
@@ -246,7 +249,7 @@ export class BoardHud {
 
     ctx.font = '15px monospace';
     ctx.fillStyle = '#475569';
-    ctx.fillText(`${this.settings.getWavePresetName()} | Sound: ${this.settings.soundEnabled ? 'ON' : 'OFF'}`, 256, 162);
+    ctx.fillText(`${this.settings.getLocation().shortName} | ${this.settings.getWavePresetName()}`, 256, 162);
     this._hudTex.needsUpdate = true;
   }
 

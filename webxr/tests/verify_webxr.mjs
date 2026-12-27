@@ -142,4 +142,36 @@ const pipeBarrels = wf.getActiveBarrels(16.0);
 assert.ok(pipeBarrels.length > 0 && pipeBarrels[0].effHeight > 3.6, `Expected Pipeline effHeight > 3.6m (got ${pipeBarrels[0]?.effHeight.toFixed(2)})`);
 console.log(`[PASS] Pipeline (3.8m) barrel preset verified (effHeight=${pipeBarrels[0].effHeight.toFixed(2)}m, strength=${pipeBarrels[0].strength.toFixed(2)})`);
 
+// 9. Verify SF Outer Reef (CA): big open Pacific swell, no barrels, >=2/3 clean face, out-the-back drop-in
+settings.setLocationById('sf_reef');
+assert.equal(settings.isOuterReef(), true, 'Expected SF Outer Reef location active');
+assert.equal(wf.getActiveBarrels(16.0).length, 0, 'SF Outer Reef must not tube/barrel even on largest wave preset');
+assert.equal(wf.breakwaterExposure(35.0, 20.0), 1.0, 'SF Outer Reef must have open-ocean exposure everywhere');
+
+const sfSpawn = wf.getLineupSpawnPosition();
+assert.ok(sfSpawn.z < -12.0, `SF Outer Reef must reset out the back of the reef section (got z=${sfSpawn.z.toFixed(2)})`);
+
+const sfPeelPts = wf.getActivePeelPoints(16.0);
+assert.ok(sfPeelPts.length > 0, 'Expected active SF Outer Reef peel points');
+const sfPt = sfPeelPts[0];
+// Sample lower 2/3 of the front face (u ~ 4.5m ahead of crest): must be clean (<0.18 foam) & high faceEnergy!
+const lowerFace = wf.evaluateRaw(sfPt.x - 4.0 * settings.breakDirection, sfPt.z + 4.5, 16.0);
+assert.ok(lowerFace.foam < 0.18, `SF Outer Reef lower 2/3 face must remain clean (got foam=${lowerFace.foam.toFixed(2)})`);
+assert.ok(lowerFace.faceEnergy > 0.35, `SF Outer Reef lower 2/3 face must be strongly rideable (got energy=${lowerFace.faceEnergy.toFixed(2)})`);
+
+wf.simTime = 10.6;
+board.resetToLineup();
+let sfCaught = false;
+let sfMaxSpd = 0.0;
+for (let step = 0; step < 340; step++) {
+  wf.step(DT);
+  board.armSpreadFactor = 0.9;
+  board.armCarveInput = board.isRidingWave ? 0.35 : 0.0;
+  board.step(DT);
+  sfMaxSpd = Math.max(sfMaxSpd, board.velocity.length());
+  if (board.isRidingWave) sfCaught = true;
+}
+assert.ok(sfCaught && sfMaxSpd > 6.5, `Expected clean auto drop-in on SF Outer Reef (caught=${sfCaught}, maxSpd=${sfMaxSpd.toFixed(2)})`);
+console.log(`[PASS] SF Outer Reef verified: clean lower-face foam=${lowerFace.foam.toFixed(2)}, energy=${lowerFace.faceEnergy.toFixed(2)}, maxSpd=${sfMaxSpd.toFixed(2)} m/s`);
+
 console.log('=== ALL WEBXR PURE SURF PHYSICS TESTS PASSED ===');
